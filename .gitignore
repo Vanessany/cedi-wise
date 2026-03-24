@@ -11,12 +11,34 @@ expo-env.d.ts
 
 # Native
 .kotlin/
-*.orig.*
+/ios
+/android
+
+# Environment
+.env
+.env.local
+.env.example
+
+# Build
+build/
+
+# EAS
 *.jks
 *.p8
 *.p12
 *.key
 *.mobileprovision
+*.orig.*
+google-services.json
+play-store-key.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/settings.json
 
 # Metro
 .metro-health-check*
@@ -27,15 +49,7 @@ yarn-debug.*
 yarn-error.*
 
 # macOS
-.DS_Store
 *.pem
-
-# local env files
-.env*.local
 
 # typescript
 *.tsbuildinfo
-
-# generated native folders
-/ios
-/android
