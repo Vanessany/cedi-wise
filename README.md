@@ -23,7 +23,7 @@
 -   **Investments**: Track your Databank funds, T-Bills, and MoMo savings all in one place.
 
 ### 🤖 AI Financial Coach (Powered by NVIDIA & Anthropic)
--   **Coach Esi & Kwame**: Chat with your personalized AI coaches. They know your budget and can give you advice on whether to buy those new sneakers or save for your fees.
+-   **Coach Esi & Auntie Ama**: Chat with your personalized AI coaches. They know your budget and can give you advice on whether to buy those new sneakers or save for your fees.
 -   **Windfall Advice**: Got a gift? The AI helps you split it smartly between debt, savings, and fun.
 -   **Intelligent Insights**: The AI analyzes your spending patterns to suggest where you can cut back.
 
@@ -42,7 +42,7 @@
 Ready to get it running? Check out our [Layman's Deployment Guide](./DEPLOYMENT_GUIDE.md) for step-by-step instructions.
 
 ## 🤝 Contributing
-We welcome contributions! If you have ideas for new features or find a bug, feel free to:
+I welcome contributions! If you have ideas for new features or find a bug, feel free to:
 1. Fork the repository.
 2. Create a new branch for your feature.
 3. Submit a Pull Request with a clear description of your changes.
@@ -52,8 +52,7 @@ This project is licensed under the **MIT License** - see the [LICENSE](./LICENSE
 
 ---
 
-## 🤝 Community
--   **Buddy System**: Connect with a friend, see their progress, and nudge them to stay on track.
--   **Badges**: Show off your "Saving Samurai" or "Debt Destroyer" badges to your buddies.
+## 💜 Acknowledgements
+This project was built with the assistance of **Antigravity**, a powerful AI coding assistant by Google DeepMind.
 
 **Master your money today. Build your wealth tomorrow.** 🚀
