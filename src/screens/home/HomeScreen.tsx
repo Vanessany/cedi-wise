@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, RefreshControl } from 'react-native';
+import { 
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, 
+  RefreshControl, BackHandler, Platform, Alert 
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useToast } from '../../context/ToastContext';
@@ -87,6 +90,28 @@ export default function HomeScreen({ navigation }: any) {
     showToast('Dashboard updated!', 'success');
   };
 
+  const handleExit = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Alert.alert(
+      "Exit App",
+      "Do you want to exit Cedi Wise?",
+      [
+        { text: "Cancel", style: "cancel" },
+        { 
+          text: "Exit", 
+          onPress: () => {
+            if (Platform.OS === 'android') {
+              BackHandler.exitApp();
+            } else {
+              // iOS doesn't allow programmatically closing apps
+              Alert.alert("iOS Info", "On iPhone, please swipe up to close the app or use the Expo Go dev menu to return to the project list.");
+            }
+          }
+        }
+      ]
+    );
+  };
+
   const navigateTo = (screen: string, params?: any) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     navigation.navigate(screen, params);
@@ -129,9 +154,17 @@ export default function HomeScreen({ navigation }: any) {
         
         {/* HEADER */}
         <View style={styles.header}>
-          <View>
-            <Text style={[styles.greeting, { color: colors.text }]}>{greeting}, {firstName}! 👋</Text>
-            <Text style={[styles.dateText, { color: colors.textSecondary }]}>{formatDate(new Date())}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <TouchableOpacity 
+              style={[styles.exitBtn, { backgroundColor: colors.card, borderColor: colors.border }]} 
+              onPress={handleExit}
+            >
+              <Ionicons name="log-out-outline" size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+            <View>
+              <Text style={[styles.greeting, { color: colors.text }]}>{greeting}, {firstName}! 👋</Text>
+              <Text style={[styles.dateText, { color: colors.textSecondary }]}>{formatDate(new Date())}</Text>
+            </View>
           </View>
           <View style={styles.headerRight}>
             <TouchableOpacity 
@@ -291,6 +324,15 @@ const styles = StyleSheet.create({
   dateText: { fontSize: 13, marginTop: 4 },
   streakBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
   streakTxt: { fontWeight: '700', fontSize: 12 },
+  exitBtn: { 
+    width: 40, 
+    height: 40, 
+    borderRadius: 20, 
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    marginRight: 12,
+    borderWidth: 1
+  },
   heroCard: { borderRadius: 24, padding: 24, marginBottom: 24, shadowColor: '#000', shadowOffset: {width: 0, height: 8}, shadowOpacity: 0.2, shadowRadius: 10, elevation: 8 },
   heroLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
   heroAmount: { color: '#FFF', fontSize: 44, fontWeight: '900', marginVertical: 8 },
