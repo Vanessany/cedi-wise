@@ -260,6 +260,10 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
       setAmountStr(res.amount > 0 ? res.amount.toString() : '');
       setVendorName(res.vendor);
 
+      if (res.suggestedChannel) {
+        setPaymentMethod(res.suggestedChannel);
+      }
+
       if (res.type === 'income') {
         setIncomeType(res.incomeSubtype || 'allowance');
       } else {

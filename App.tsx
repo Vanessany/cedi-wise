@@ -15,6 +15,21 @@ import { useGamificationStore } from './src/store/gamificationStore';
 import BadgeCelebration from './src/components/BadgeCelebration';
 import LevelUpCelebration from './src/components/LevelUpCelebration';
 
+const linking = {
+  prefixes: ['cediwise://'],
+  config: {
+    screens: {
+      MainTabs: 'home',
+      ReceivedMoney: 'received-money',
+      Chat: 'chat',
+      Stats: 'stats',
+      Settings: 'settings',
+      Debt: 'debt',
+      Emergency: 'emergency',
+    },
+  },
+};
+
 export default function App() {
   const [isReady, setIsReady] = useState(false);
 
@@ -48,6 +63,7 @@ export default function App() {
           <ToastProvider>
             <NavigationContainer 
               ref={navigationRef}
+              linking={linking}
               onReady={() => setNavReady(true)}
             >
               <View style={{ flex: 1 }}>

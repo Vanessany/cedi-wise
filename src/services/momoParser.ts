@@ -33,6 +33,7 @@ export interface ParsedMomoTransaction {
   success: boolean;
   type: 'expense' | 'income';
   incomeSubtype: MomoIncomeSubtype | null; // Detailed incoming classification
+  suggestedChannel?: 'momo' | 'cash' | 'bank'; // Auto-detected account channel (MoMo vs Bank)
   amount: number;
   vendor: string;
   category: string;     // Friendly display name (e.g. "Food")
@@ -71,8 +72,8 @@ const AMOUNT_REGEX = /GHS\s*(\d[\d,]*(?:\.\d{1,2})?)/i;
 // Fee pattern: "Fee was GHS 0.50", "Fee charged: GHS0.50", "TRANSACTION FEE: 0.50"
 const FEE_REGEX = /(?:Fee was\s+GHS\s*|Fee charged\s*:\s*GHS\s*|TRANSACTION FEE\s*:\s*)(\d[\d,]*(?:\.\d{1,2})?)/i;
 
-// Balance pattern: "Current Balance: GHS 120.00" or "Your new balance: GHS 120.00"
-const BALANCE_REGEX = /(?:Your new balance|Current Balance)\s*:?\s*GHS\s*(\d[\d,]*(?:\.\d{1,2})?)/i;
+// Balance pattern: handles MoMo & Bank ("Current Balance: GHS 120.00", "Available Balance: GHS 450.00", "Bal: GHS 80.00")
+const BALANCE_REGEX = /(?:Your new balance|Current Balance|Available Balance|Avail Bal|Balance|Bal)\s*:?\s*GHS\s*(\d[\d,]*(?:\.\d{1,2})?)/i;
 
 // Reversed balance pattern: "4652.89 GHS"
 const BALANCE_REVERSED_REGEX = /(?:Your new balance|Current Balance)\s*:?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*GHS/i;
@@ -243,6 +244,12 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
   const matchLoanRepay = trimmed.match(/Repayment of\s+([\d,.]+)\s*GHS\s+initiated by\s+(.+?)\s+for/i);
   // Shape 10 (Reversed currency received): "You have received 700.00 GHS from XTRACASH..."
   const matchReceivedReversed = trimmed.match(/You have received\s+([\d,.]+)\s*GHS\s+from\s+(.+?)(?:\s*\.|\s+on your|\.|$)/i);
+  // Shape 11 (Bank Debit): "Debit Alert: GHS 50.00" / "Dr: GHS 50.00" / "debited with GHS 50.00"
+  const matchBankDebit = trimmed.match(/(?:Debit Alert|Debit:|debited with|debit of|dr:)\s*(?:GHS\s*|GH₵\s*)?([\d,.]+)/i);
+  // Shape 12 (Bank Credit): "Credit Alert: GHS 200.00" / "Cr: GHS 200.00" / "credited with GHS 200.00"
+  const matchBankCredit = trimmed.match(/(?:Credit Alert|Credit:|credited with|credit of|cr:)\s*(?:GHS\s*|GH₵\s*)?([\d,.]+)/i);
+  const matchBankNarration = trimmed.match(/(?:desc|narration|details|memo|at|to)\s*:\s*([^.\n]+)/i);
+  const matchBankSender = trimmed.match(/(?:from|sender|details)\s*:\s*([^.\n]+)/i);
 
   if (matchPaymentFor) {
     type = 'expense';
@@ -284,13 +291,21 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
     type = 'income';
     amount = cleanAmount(matchReceivedReversed[1]);
     vendor = cleanVendor(matchReceivedReversed[2]);
+  } else if (matchBankDebit) {
+    type = 'expense';
+    amount = cleanAmount(matchBankDebit[1]);
+    vendor = matchBankNarration ? cleanVendor(matchBankNarration[1]) : 'Bank Card / Transfer';
+  } else if (matchBankCredit) {
+    type = 'income';
+    amount = cleanAmount(matchBankCredit[1]);
+    vendor = matchBankSender ? cleanVendor(matchBankSender[1]) : 'Bank Deposit';
   } else {
     // Fallback: general regex scan for any GHS amount
     const genericAmountMatch = trimmed.match(AMOUNT_REGEX);
     if (genericAmountMatch) {
       amount = cleanAmount(genericAmountMatch[1]);
       vendor = 'MoMo Payment';
-      type = /received|cash in|from/i.test(trimmed) ? 'income' : 'expense';
+      type = /received|cash in|from|credit/i.test(trimmed) ? 'income' : 'expense';
     } else {
       return {
         success: false,
@@ -328,10 +343,15 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
   const categoryId = CATEGORY_MAP[category] || 'other';
   const incomeSubtype = type === 'income' ? guessIncomeSubtype(vendor, reference, trimmed) : null;
 
+  // 5. Detect account channel (MoMo vs Bank)
+  const isBankText = /bank|ecobank|gcb|stanbic|fidelity|gtbank|absa|calbank|zenith|uba|fbn|prudential|acct|acc\s*\*\d+|dr:|cr:|debit alert|credit alert/i.test(trimmed);
+  const suggestedChannel: 'momo' | 'cash' | 'bank' = isBankText ? 'bank' : 'momo';
+
   return {
     success: true,
     type,
     incomeSubtype,
+    suggestedChannel,
     amount,
     vendor,
     category,

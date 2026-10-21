@@ -3,6 +3,7 @@
     "name": "Cedi Wise",
     "slug": "Cedi-Wise",
     "version": "1.0.0",
+    "scheme": "cediwise",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
