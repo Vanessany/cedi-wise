@@ -1,3 +1,22 @@
+/**
+ * Cedi Wise — MoMo SMS Import & Review Modal
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ * 💡 WHAT THIS COMPONENT DOES:
+ *  1. Accepts pasted or clipboard text from MTN Mobile Money SMS alerts.
+ *  2. Passes the text to `parseMomoSms` decoder.
+ *  3. Displays a clean, ADHD-friendly review card.
+ *  4. Handles BOTH Money Out (Expenses) and Money In (Income):
+ *     - EXPENSES: Edit category, remember vendor, or exclude from budget.
+ *     - INCOME: Choose whether it's Allowance, Windfall, Cash Deposit,
+ *       Friend Reimbursement, or a Loan!
+ *
+ * 🧠 ADHD & COLLABORATOR FRIENDLY:
+ *  - Fully commented for team members and project presentations
+ *  - High visual hierarchy (no overwhelming clutter)
+ *  - Smooth haptic feedback and clear confirmation toasts
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ */
+
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -23,10 +42,10 @@ import { useUserStore } from '../store/userStore';
 import { useBudgetStore } from '../store/budgetStore';
 import { useExpenseStore } from '../store/expenseStore';
 import { useIncomeStore } from '../store/incomeStore';
-import { parseMomoSms, ParsedMomoTransaction } from '../services/momoParser';
+import { useDebtStore } from '../store/debtStore';
+import { parseMomoSms, ParsedMomoTransaction, MomoIncomeSubtype } from '../services/momoParser';
 import { getSavedCategoryForVendor, saveVendorCategory } from '../services/vendorCategoryService';
-import { EXPENSE_CATEGORIES, Category } from '../constants/categories';
-import { formatCurrency } from '../utils/formatters';
+import { EXPENSE_CATEGORIES } from '../constants/categories';
 
 interface Props {
   visible: boolean;
@@ -41,7 +60,9 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
   const { dailyBudget, todaySpent, monthRemaining, daysRemaining, addWindfallToLiving } = useBudgetStore();
   const { logExpense } = useExpenseStore();
   const { logIncome } = useIncomeStore();
+  const { addDebt } = useDebtStore();
 
+  // ─── LOCAL STATE ────────────────────────────────────────────────
   const [rawText, setRawText] = useState('');
   const [parsed, setParsed] = useState<ParsedMomoTransaction | null>(null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('other');
@@ -49,9 +70,10 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
   const [amountStr, setAmountStr] = useState('');
   const [excludeFromBudget, setExcludeFromBudget] = useState(false);
   const [rememberVendor, setRememberVendor] = useState(true);
+  const [incomeType, setIncomeType] = useState<MomoIncomeSubtype>('allowance');
   const [isSaving, setIsSaving] = useState(false);
 
-  // When modal opens, inspect clipboard for quick autofill
+  // ─── LIFECYCLE ──────────────────────────────────────────────────
   useEffect(() => {
     if (visible) {
       checkClipboardForMomo();
@@ -68,9 +90,13 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
     setAmountStr('');
     setExcludeFromBudget(false);
     setRememberVendor(true);
+    setIncomeType('allowance');
     setIsSaving(false);
   };
 
+  /**
+   * Auto-detect if an MTN MoMo SMS is currently in the clipboard
+   */
   const checkClipboardForMomo = async () => {
     try {
       const clipText = await Clipboard.getStringAsync();
@@ -78,10 +104,13 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
         handleParseText(clipText);
       }
     } catch (e) {
-      // Clipboard read silently ignored if denied
+      // Silently ignore clipboard permission errors
     }
   };
 
+  /**
+   * Manual Paste button trigger
+   */
   const handlePasteFromClipboard = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
@@ -96,6 +125,9 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
     }
   };
 
+  /**
+   * Main text parsing handler
+   */
   const handleParseText = async (text: string) => {
     setRawText(text);
     if (!text.trim()) {
@@ -111,18 +143,23 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
       setAmountStr(res.amount > 0 ? res.amount.toString() : '');
       setVendorName(res.vendor);
 
-      // Check if user previously remembered a category for this vendor
-      const savedCatId = await getSavedCategoryForVendor(res.vendor);
-      if (savedCatId) {
-        setSelectedCategoryId(savedCatId);
+      if (res.type === 'income') {
+        setIncomeType(res.incomeSubtype || 'allowance');
       } else {
-        setSelectedCategoryId(res.categoryId || 'other');
+        // Check if user previously saved a custom category for this vendor
+        const savedCatId = await getSavedCategoryForVendor(res.vendor);
+        if (savedCatId) {
+          setSelectedCategoryId(savedCatId);
+        } else {
+          setSelectedCategoryId(res.categoryId || 'other');
+        }
       }
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     }
   };
 
+  // ─── EXPENSE SAVING LOGIC ────────────────────────────────────────
   const handleSaveExpense = async () => {
     if (!user) {
       Alert.alert('Error', 'User profile not found.');
@@ -144,7 +181,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
         await saveVendorCategory(vendorName.trim(), selectedCategoryId);
       }
 
-      // 2. Prepare description with vendor & reference info
+      // 2. Prepare descriptive note
       const refNote = parsed?.reference ? ` (Ref: ${parsed.reference})` : '';
       const txNote = parsed?.transactionId ? ` [MoMo ID: ${parsed.transactionId}]` : '';
       const description = `${vendorName.trim() || 'MoMo Payment'}${refNote}${txNote}`;
@@ -152,8 +189,8 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
       // 3. Current daily remaining
       const currentDailyRemaining = dailyBudget - todaySpent;
 
-      // 4. Log the expense
-      const res = await logExpense(
+      // 4. Log to expense store (bypasses budget deduction if excludeFromBudget is true)
+      await logExpense(
         user.id,
         {
           amount: finalAmount,
@@ -185,55 +222,131 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
     }
   };
 
-  const handleSaveIncomeLiving = async () => {
+  // ─── INCOME SAVING LOGIC (Answers "What if receiving money too?") ──
+  const handleSaveIncome = async () => {
     if (!user) return;
     const finalAmount = parseFloat(amountStr);
-    if (!finalAmount || finalAmount <= 0) return;
+    if (!finalAmount || finalAmount <= 0) {
+      Alert.alert('Invalid Amount', 'Please enter a valid amount.');
+      return;
+    }
 
     setIsSaving(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     try {
-      await logIncome(user.id, {
-        amount: finalAmount,
-        source: 'MoMo Received',
-        sourcePerson: vendorName.trim() || 'MoMo Sender',
-        splits: {
-          living: finalAmount,
-          emergency: 0,
-          investment: 0,
-          debt: 0,
-          tithe: 0,
-          fun: 0,
-          business: 0,
-          savings_goal: 0,
-        },
-        discussedWithAi: false,
-      });
+      const sender = vendorName.trim() || 'MoMo Sender';
 
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast(`GH₵${finalAmount.toFixed(2)} added to living budget! 💰`, 'success');
-      onClose();
+      switch (incomeType) {
+        // Option 1: Monthly allowance / pocket money (increases living budget)
+        case 'allowance': {
+          await logIncome(user.id, {
+            amount: finalAmount,
+            source: 'Allowance / Pocket Money',
+            sourcePerson: sender,
+            splits: {
+              living: finalAmount,
+              emergency: 0,
+              investment: 0,
+              debt: 0,
+              tithe: 0,
+              fun: 0,
+              business: 0,
+              savings_goal: 0,
+            },
+            discussedWithAi: false,
+          });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          showToast(`GH₵${finalAmount.toFixed(2)} added to living allowance! 🎁`, 'success');
+          onClose();
+          break;
+        }
+
+        // Option 2: Surprise Windfall (launch smart windfall split)
+        case 'windfall': {
+          onClose();
+          if (navigation) {
+            navigation.navigate('ReceivedMoney', {
+              initialAmount: finalAmount,
+              initialPerson: sender,
+            });
+          }
+          break;
+        }
+
+        // Option 3: Friend Reimbursement (Friend paying back shared expense)
+        case 'reimbursement': {
+          // Replenish living budget without marking as a surprise windfall
+          addWindfallToLiving(finalAmount);
+          await logIncome(user.id, {
+            amount: finalAmount,
+            source: 'Friend Reimbursement',
+            sourcePerson: sender,
+            splits: {
+              living: finalAmount,
+              emergency: 0,
+              investment: 0,
+              debt: 0,
+              tithe: 0,
+              fun: 0,
+              business: 0,
+              savings_goal: 0,
+            },
+            discussedWithAi: false,
+          });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          showToast(`Budget restored by GH₵${finalAmount.toFixed(2)}! 🔄`, 'success');
+          onClose();
+          break;
+        }
+
+        // Option 4: Physical Cash Deposit to MoMo (wallet transfer, not new income)
+        case 'cash_in': {
+          await logIncome(user.id, {
+            amount: finalAmount,
+            source: 'MoMo Cash Deposit (Agent)',
+            sourcePerson: sender,
+            splits: {
+              living: 0,
+              emergency: 0,
+              investment: 0,
+              debt: 0,
+              tithe: 0,
+              fun: 0,
+              business: 0,
+              savings_goal: 0,
+            },
+            discussedWithAi: false,
+          });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          showToast(`Recorded GH₵${finalAmount.toFixed(2)} cash deposit 🏧`, 'success');
+          onClose();
+          break;
+        }
+
+        // Option 5: Loan Received (XTRACASH, Fido, QuickCredit - track as debt!)
+        case 'loan': {
+          await addDebt(user.id, {
+            type: 'i_owe',
+            person_name: sender,
+            amount: finalAmount,
+            reason: `MoMo Loan (Ref: ${parsed?.transactionId || 'App'})`,
+          });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          showToast(`GH₵${finalAmount.toFixed(2)} added to Debt Tracker! 💳`, 'success');
+          onClose();
+          break;
+        }
+      }
     } catch (e: any) {
-      console.error('Failed to log income', e);
-      Alert.alert('Error', 'Could not record income.');
+      console.error('Failed to handle incoming MoMo money:', e);
+      Alert.alert('Error', e?.message || 'Could not process incoming transaction.');
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleOpenSmartWindfall = () => {
-    onClose();
-    if (navigation) {
-      const finalAmount = parseFloat(amountStr) || (parsed?.amount || 0);
-      navigation.navigate('ReceivedMoney', {
-        initialAmount: finalAmount,
-        initialPerson: vendorName.trim(),
-      });
-    }
-  };
-
-  // Find active category
+  // Find active expense category
   const activeCategory = EXPENSE_CATEGORIES.find((c) => c.id === selectedCategoryId) || EXPENSE_CATEGORIES[0];
 
   return (
@@ -244,7 +357,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={[styles.sheet, { backgroundColor: colors.card }]}
           >
-            {/* Header */}
+            {/* ─── MODAL HEADER ─── */}
             <View style={styles.sheetHeader}>
               <View style={styles.headerLeft}>
                 <View style={[styles.momoBadge, { backgroundColor: '#FFCC00' }]}>
@@ -258,7 +371,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-              {/* Input Area or Parse State */}
+              {/* ─── PASTE INPUT VIEW (When no SMS is parsed yet) ─── */}
               {!parsed?.success ? (
                 <View style={styles.emptyContainer}>
                   <Text style={[styles.helperTitle, { color: colors.text }]}>
@@ -298,7 +411,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                   </TouchableOpacity>
                 </View>
               ) : (
-                /* Parsed Transaction Review Card */
+                /* ─── PARSED TRANSACTION REVIEW CARD ─── */
                 <View style={styles.reviewContainer}>
                   {/* Amount & Type Hero Card */}
                   <View
@@ -333,7 +446,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                       />
                     </View>
 
-                    {/* Metadata chips (Fee & Balance) */}
+                    {/* Metadata Chips (Fee & Balance) */}
                     <View style={styles.metaRow}>
                       <View style={styles.metaPill}>
                         <Text style={styles.metaPillLabel}>Fee:</Text>
@@ -360,7 +473,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                     </View>
                   </View>
 
-                  {/* Vendor / Counterparty */}
+                  {/* Vendor / Counterparty Input */}
                   <View style={styles.fieldSection}>
                     <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
                       {parsed.type === 'income' ? 'Received From:' : 'Paid To:'}
@@ -381,155 +494,311 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                     />
                   </View>
 
-                  {/* If Expense: Category Selection Grid */}
+                  {/* ──────────────────────────────────────────────────────── */}
+                  {/* EXPENSE FLOW: Categories & Toggles                       */}
+                  {/* ──────────────────────────────────────────────────────── */}
                   {parsed.type === 'expense' && (
-                    <View style={styles.fieldSection}>
-                      <View style={styles.categoryHeaderRow}>
-                        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Category:</Text>
-                        <View style={[styles.activeCatBadge, { backgroundColor: activeCategory.color + '20' }]}>
-                          <Text style={styles.activeCatBadgeText}>
-                            {activeCategory.emoji} {activeCategory.name}
-                          </Text>
+                    <>
+                      <View style={styles.fieldSection}>
+                        <View style={styles.categoryHeaderRow}>
+                          <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Category:</Text>
+                          <View style={[styles.activeCatBadge, { backgroundColor: activeCategory.color + '20' }]}>
+                            <Text style={styles.activeCatBadgeText}>
+                              {activeCategory.emoji} {activeCategory.name}
+                            </Text>
+                          </View>
                         </View>
-                      </View>
 
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.categoryScroll}
-                      >
-                        {EXPENSE_CATEGORIES.map((cat) => {
-                          const isSelected = cat.id === selectedCategoryId;
-                          return (
-                            <TouchableOpacity
-                              key={cat.id}
-                              style={[
-                                styles.catChip,
-                                {
-                                  backgroundColor: isSelected ? cat.color : colors.inputBackground,
-                                  borderColor: isSelected ? cat.color : colors.border,
-                                },
-                              ]}
-                              onPress={() => {
-                                Haptics.selectionAsync();
-                                setSelectedCategoryId(cat.id);
-                              }}
-                            >
-                              <Text style={styles.catChipEmoji}>{cat.emoji}</Text>
-                              <Text
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={styles.categoryScroll}
+                        >
+                          {EXPENSE_CATEGORIES.map((cat) => {
+                            const isSelected = cat.id === selectedCategoryId;
+                            return (
+                              <TouchableOpacity
+                                key={cat.id}
                                 style={[
-                                  styles.catChipText,
-                                  { color: isSelected ? '#FFF' : colors.text, fontWeight: isSelected ? '700' : '500' },
+                                  styles.catChip,
+                                  {
+                                    backgroundColor: isSelected ? cat.color : colors.inputBackground,
+                                    borderColor: isSelected ? cat.color : colors.border,
+                                  },
                                 ]}
+                                onPress={() => {
+                                  Haptics.selectionAsync();
+                                  setSelectedCategoryId(cat.id);
+                                }}
                               >
-                                {cat.name}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </ScrollView>
-                    </View>
-                  )}
-
-                  {/* Toggles */}
-                  {parsed.type === 'expense' && (
-                    <View style={[styles.togglesCard, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-                      {/* Remember Vendor Toggle */}
-                      <View style={styles.toggleRow}>
-                        <View style={styles.toggleInfo}>
-                          <Text style={[styles.toggleTitle, { color: colors.text }]}>
-                            Always remember for this vendor
-                          </Text>
-                          <Text style={[styles.toggleSub, { color: colors.textSecondary }]}>
-                            Auto-select "{activeCategory.name}" when paying {vendorName || 'this vendor'}
-                          </Text>
-                        </View>
-                        <Switch
-                          value={rememberVendor}
-                          onValueChange={setRememberVendor}
-                          trackColor={{ false: colors.border, true: colors.primary }}
-                          thumbColor="#FFF"
-                        />
+                                <Text style={styles.catChipEmoji}>{cat.emoji}</Text>
+                                <Text
+                                  style={[
+                                    styles.catChipText,
+                                    { color: isSelected ? '#FFF' : colors.text, fontWeight: isSelected ? '700' : '500' },
+                                  ]}
+                                >
+                                  {cat.name}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
                       </View>
 
-                      <View style={[styles.toggleDivider, { backgroundColor: colors.border }]} />
-
-                      {/* Exclude From Budget Toggle */}
-                      <View style={styles.toggleRow}>
-                        <View style={styles.toggleInfo}>
-                          <Text style={[styles.toggleTitle, { color: colors.text }]}>
-                            Don't deduct from daily budget 🛡️
-                          </Text>
-                          <Text style={[styles.toggleSub, { color: colors.textSecondary }]}>
-                            Use for pass-through money, family errands, or transfers
-                          </Text>
+                      {/* Toggles */}
+                      <View style={[styles.togglesCard, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
+                        {/* Remember Vendor Toggle */}
+                        <View style={styles.toggleRow}>
+                          <View style={styles.toggleInfo}>
+                            <Text style={[styles.toggleTitle, { color: colors.text }]}>
+                              Always remember for this vendor
+                            </Text>
+                            <Text style={[styles.toggleSub, { color: colors.textSecondary }]}>
+                              Auto-select "{activeCategory.name}" when paying {vendorName || 'this vendor'}
+                            </Text>
+                          </View>
+                          <Switch
+                            value={rememberVendor}
+                            onValueChange={setRememberVendor}
+                            trackColor={{ false: colors.border, true: colors.primary }}
+                            thumbColor="#FFF"
+                          />
                         </View>
-                        <Switch
-                          value={excludeFromBudget}
-                          onValueChange={(val) => {
+
+                        <View style={[styles.toggleDivider, { backgroundColor: colors.border }]} />
+
+                        {/* Exclude From Budget Toggle */}
+                        <View style={styles.toggleRow}>
+                          <View style={styles.toggleInfo}>
+                            <Text style={[styles.toggleTitle, { color: colors.text }]}>
+                              Don't deduct from daily budget 🛡️
+                            </Text>
+                            <Text style={[styles.toggleSub, { color: colors.textSecondary }]}>
+                              Use for pass-through money, family errands, or transfers
+                            </Text>
+                          </View>
+                          <Switch
+                            value={excludeFromBudget}
+                            onValueChange={(val) => {
+                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                              setExcludeFromBudget(val);
+                            }}
+                            trackColor={{ false: colors.border, true: '#FF9800' }}
+                            thumbColor="#FFF"
+                          />
+                        </View>
+                      </View>
+
+                      {/* Expense Action Button */}
+                      <View style={styles.actionBlock}>
+                        <TouchableOpacity
+                          style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: isSaving ? 0.7 : 1 }]}
+                          onPress={handleSaveExpense}
+                          disabled={isSaving}
+                        >
+                          <Ionicons name="checkmark-circle" size={22} color="#FFF" />
+                          <Text style={styles.saveBtnText}>
+                            {isSaving ? 'Saving...' : `Log GH₵${parseFloat(amountStr || '0').toFixed(2)} →`}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.resetBtn}
+                          onPress={() => {
                             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            setExcludeFromBudget(val);
+                            resetState();
                           }}
-                          trackColor={{ false: colors.border, true: '#FF9800' }}
-                          thumbColor="#FFF"
-                        />
+                        >
+                          <Text style={[styles.resetBtnText, { color: colors.textSecondary }]}>Paste Different SMS</Text>
+                        </TouchableOpacity>
                       </View>
-                    </View>
+                    </>
                   )}
 
-                  {/* Action Buttons */}
-                  {parsed.type === 'expense' ? (
-                    <View style={styles.actionBlock}>
-                      <TouchableOpacity
-                        style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: isSaving ? 0.7 : 1 }]}
-                        onPress={handleSaveExpense}
-                        disabled={isSaving}
-                      >
-                        <Ionicons name="checkmark-circle" size={22} color="#FFF" />
-                        <Text style={styles.saveBtnText}>
-                          {isSaving ? 'Saving...' : `Log GH₵${parseFloat(amountStr || '0').toFixed(2)} →`}
-                        </Text>
-                      </TouchableOpacity>
+                  {/* ──────────────────────────────────────────────────────── */}
+                  {/* INCOME FLOW: "What If Receiving Money Too?"               */}
+                  {/* ──────────────────────────────────────────────────────── */}
+                  {parsed.type === 'income' && (
+                    <View style={styles.incomeSection}>
+                      <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                        What kind of money did you receive?
+                      </Text>
 
-                      <TouchableOpacity
-                        style={styles.resetBtn}
-                        onPress={() => {
-                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          resetState();
-                        }}
-                      >
-                        <Text style={[styles.resetBtnText, { color: colors.textSecondary }]}>Paste Different SMS</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : (
-                    /* Income Action Options */
-                    <View style={styles.actionBlock}>
-                      <TouchableOpacity
-                        style={[styles.saveBtn, { backgroundColor: '#2E7D32', marginBottom: 10 }]}
-                        onPress={handleSaveIncomeLiving}
-                        disabled={isSaving}
-                      >
-                        <Ionicons name="wallet-outline" size={22} color="#FFF" />
-                        <Text style={styles.saveBtnText}>Add Straight to Living Budget</Text>
-                      </TouchableOpacity>
+                      {/* 5 Distinct Income Intent Cards */}
+                      <View style={styles.incomeOptionsList}>
+                        {/* 1. Allowance / Pocket Money */}
+                        <TouchableOpacity
+                          style={[
+                            styles.incomeOptionCard,
+                            {
+                              backgroundColor: incomeType === 'allowance' ? '#E8F5E9' : colors.inputBackground,
+                              borderColor: incomeType === 'allowance' ? '#2E7D32' : colors.border,
+                            },
+                          ]}
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setIncomeType('allowance');
+                          }}
+                        >
+                          <Text style={styles.incomeCardEmoji}>🎁</Text>
+                          <View style={styles.incomeCardContent}>
+                            <Text style={[styles.incomeCardTitle, { color: colors.text }]}>
+                              Allowance / Pocket Money
+                            </Text>
+                            <Text style={[styles.incomeCardSub, { color: colors.textSecondary }]}>
+                              Support from parents/family. Adds directly to your living allowance.
+                            </Text>
+                          </View>
+                          {incomeType === 'allowance' && (
+                            <Ionicons name="checkmark-circle" size={20} color="#2E7D32" />
+                          )}
+                        </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={[styles.windfallOptionBtn, { backgroundColor: colors.secondary }]}
-                        onPress={handleOpenSmartWindfall}
-                      >
-                        <Ionicons name="sparkles" size={20} color="#000" />
-                        <Text style={styles.windfallOptionBtnText}>Smart Windfall Split (Emergency/Savings)</Text>
-                      </TouchableOpacity>
+                        {/* 2. Surprise Windfall */}
+                        <TouchableOpacity
+                          style={[
+                            styles.incomeOptionCard,
+                            {
+                              backgroundColor: incomeType === 'windfall' ? '#FFF8E1' : colors.inputBackground,
+                              borderColor: incomeType === 'windfall' ? '#F57F17' : colors.border,
+                            },
+                          ]}
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setIncomeType('windfall');
+                          }}
+                        >
+                          <Text style={styles.incomeCardEmoji}>⚡</Text>
+                          <View style={styles.incomeCardContent}>
+                            <Text style={[styles.incomeCardTitle, { color: colors.text }]}>
+                              Surprise Windfall / Bonus
+                            </Text>
+                            <Text style={[styles.incomeCardSub, { color: colors.textSecondary }]}>
+                              Unexpected gift or gig. Split smartly into savings, emergency & fun!
+                            </Text>
+                          </View>
+                          {incomeType === 'windfall' && (
+                            <Ionicons name="checkmark-circle" size={20} color="#F57F17" />
+                          )}
+                        </TouchableOpacity>
 
-                      <TouchableOpacity
-                        style={styles.resetBtn}
-                        onPress={() => {
-                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          resetState();
-                        }}
-                      >
-                        <Text style={[styles.resetBtnText, { color: colors.textSecondary }]}>Paste Different SMS</Text>
-                      </TouchableOpacity>
+                        {/* 3. Friend Paid Me Back */}
+                        <TouchableOpacity
+                          style={[
+                            styles.incomeOptionCard,
+                            {
+                              backgroundColor: incomeType === 'reimbursement' ? '#E3F2FD' : colors.inputBackground,
+                              borderColor: incomeType === 'reimbursement' ? '#1976D2' : colors.border,
+                            },
+                          ]}
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setIncomeType('reimbursement');
+                          }}
+                        >
+                          <Text style={styles.incomeCardEmoji}>🔄</Text>
+                          <View style={styles.incomeCardContent}>
+                            <Text style={[styles.incomeCardTitle, { color: colors.text }]}>
+                              Friend Paid Me Back (Reimbursement)
+                            </Text>
+                            <Text style={[styles.incomeCardSub, { color: colors.textSecondary }]}>
+                              Paying back food/trotro you bought for them. Restores your budget!
+                            </Text>
+                          </View>
+                          {incomeType === 'reimbursement' && (
+                            <Ionicons name="checkmark-circle" size={20} color="#1976D2" />
+                          )}
+                        </TouchableOpacity>
+
+                        {/* 4. Cash Deposit from Agent */}
+                        <TouchableOpacity
+                          style={[
+                            styles.incomeOptionCard,
+                            {
+                              backgroundColor: incomeType === 'cash_in' ? '#EDE7F6' : colors.inputBackground,
+                              borderColor: incomeType === 'cash_in' ? '#512DA8' : colors.border,
+                            },
+                          ]}
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setIncomeType('cash_in');
+                          }}
+                        >
+                          <Text style={styles.incomeCardEmoji}>🏧</Text>
+                          <View style={styles.incomeCardContent}>
+                            <Text style={[styles.incomeCardTitle, { color: colors.text }]}>
+                              Cash-to-MoMo Deposit
+                            </Text>
+                            <Text style={[styles.incomeCardSub, { color: colors.textSecondary }]}>
+                              You gave cash to an agent. Records deposit without false income!
+                            </Text>
+                          </View>
+                          {incomeType === 'cash_in' && (
+                            <Ionicons name="checkmark-circle" size={20} color="#512DA8" />
+                          )}
+                        </TouchableOpacity>
+
+                        {/* 5. Loan Received */}
+                        <TouchableOpacity
+                          style={[
+                            styles.incomeOptionCard,
+                            {
+                              backgroundColor: incomeType === 'loan' ? '#FFEBEE' : colors.inputBackground,
+                              borderColor: incomeType === 'loan' ? '#D32F2F' : colors.border,
+                            },
+                          ]}
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setIncomeType('loan');
+                          }}
+                        >
+                          <Text style={styles.incomeCardEmoji}>💳</Text>
+                          <View style={styles.incomeCardContent}>
+                            <Text style={[styles.incomeCardTitle, { color: colors.text }]}>
+                              Loan Received (Debt)
+                            </Text>
+                            <Text style={[styles.incomeCardSub, { color: colors.textSecondary }]}>
+                              e.g. XTRACASH or Fido. Automatically tracks in Debt Tracker.
+                            </Text>
+                          </View>
+                          {incomeType === 'loan' && (
+                            <Ionicons name="checkmark-circle" size={20} color="#D32F2F" />
+                          )}
+                        </TouchableOpacity>
+                      </View>
+
+                      {/* Income Action Button */}
+                      <View style={styles.actionBlock}>
+                        <TouchableOpacity
+                          style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: isSaving ? 0.7 : 1 }]}
+                          onPress={handleSaveIncome}
+                          disabled={isSaving}
+                        >
+                          <Ionicons name="checkmark-circle" size={22} color="#FFF" />
+                          <Text style={styles.saveBtnText}>
+                            {incomeType === 'windfall'
+                              ? 'Launch Smart Split ⚡'
+                              : incomeType === 'reimbursement'
+                              ? `Restore GH₵${parseFloat(amountStr || '0').toFixed(2)} to Budget 🔄`
+                              : incomeType === 'cash_in'
+                              ? `Record GH₵${parseFloat(amountStr || '0').toFixed(2)} Deposit 🏧`
+                              : incomeType === 'loan'
+                              ? `Add GH₵${parseFloat(amountStr || '0').toFixed(2)} to Debt Tracker 💳`
+                              : `Add GH₵${parseFloat(amountStr || '0').toFixed(2)} to Living Budget 🎁`}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.resetBtn}
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            resetState();
+                          }}
+                        >
+                          <Text style={[styles.resetBtnText, { color: colors.textSecondary }]}>Paste Different SMS</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   )}
                 </View>
@@ -542,6 +811,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
   );
 }
 
+// ─── STYLES (ADHD Clean & High Contrast) ─────────────────────────
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
@@ -554,7 +824,7 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingHorizontal: 20,
     paddingBottom: Platform.OS === 'ios' ? 40 : 24,
-    maxHeight: '90%',
+    maxHeight: '92%',
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -780,6 +1050,36 @@ const styles = StyleSheet.create({
     height: 1,
     marginVertical: 12,
   },
+  incomeSection: {
+    marginBottom: 10,
+  },
+  incomeOptionsList: {
+    gap: 10,
+    marginBottom: 16,
+  },
+  incomeOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    gap: 12,
+  },
+  incomeCardEmoji: {
+    fontSize: 24,
+  },
+  incomeCardContent: {
+    flex: 1,
+  },
+  incomeCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  incomeCardSub: {
+    fontSize: 11,
+    lineHeight: 15,
+  },
   actionBlock: {
     gap: 10,
     marginTop: 4,
@@ -794,20 +1094,7 @@ const styles = StyleSheet.create({
   },
   saveBtnText: {
     color: '#FFF',
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  windfallOptionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 16,
-    gap: 8,
-  },
-  windfallOptionBtnText: {
-    color: '#000',
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '800',
   },
   resetBtn: {

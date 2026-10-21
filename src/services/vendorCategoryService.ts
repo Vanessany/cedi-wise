@@ -1,3 +1,18 @@
+/**
+ * Cedi Wise — Vendor Category Memory Service
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ * 💡 WHAT THIS SERVICE DOES:
+ *  Allows students to "train" Cedi Wise on their frequent vendors.
+ *  For example: if you buy waakye from "Mama Esi Enterprise", you tap
+ *  "Food" once and check "Always remember for this vendor".
+ *
+ *  Next time you copy an SMS from Mama Esi, Cedi Wise automatically
+ *  selects "Food", eliminating repetitive typing and cognitive friction!
+ *
+ *  Uses local device storage (AsyncStorage) — 100% private and offline.
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ */
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const VENDOR_CATEGORY_KEY = '@cediwise_vendor_categories';

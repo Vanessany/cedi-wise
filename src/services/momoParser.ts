@@ -1,20 +1,41 @@
 /**
- * Cedi Wise — MTN MoMo SMS Decoder
- * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ * Cedi Wise — MTN MoMo SMS Decoder Engine
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ * 💡 WHAT THIS FILE DOES:
  * Takes any raw SMS notification from MTN Mobile Money in Ghana
  * and extracts the amount, vendor, fee, transaction type, balance,
  * and smartly suggests a category.
  *
- * Works 100% offline on both iOS and Android.
+ * 🧠 ADHD & COLLABORATOR FRIENDLY:
+ *  - Organized into 4 crystal-clear sections
+ *  - Handles both SPENDING (Money Out) and RECEIVING (Money In)
+ *  - Categorizes incoming money into Allowance, Windfall, Cash Deposit,
+ *    Reimbursement from a friend, or Loan
+ *  - 100% offline & cross-platform (iOS and Android)
+ * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  */
+
+// ─── SECTION 1: DATA TYPES & CONTRACTS ──────────────────────────
+
+/**
+ * Sub-types of incoming money so students don't accidentally
+ * count cash deposits or loans as free spending money!
+ */
+export type MomoIncomeSubtype =
+  | 'allowance'      // Regular pocket money from parents/family
+  | 'windfall'       // Surprise gift/bonus to split into savings
+  | 'reimbursement'  // A friend paying you back for lunch/trotro
+  | 'cash_in'        // Physical cash deposited with a MoMo agent
+  | 'loan';          // Loan disbursement (e.g. XTRACASH) to repay
 
 export interface ParsedMomoTransaction {
   success: boolean;
   type: 'expense' | 'income';
+  incomeSubtype: MomoIncomeSubtype | null; // Detailed incoming classification
   amount: number;
   vendor: string;
-  category: string;
-  categoryId: string;
+  category: string;     // Friendly display name (e.g. "Food")
+  categoryId: string;   // Database category ID (e.g. "food_out")
   fee: number;
   balanceAfter: number | null;
   transactionId: string | null;
@@ -23,6 +44,9 @@ export interface ParsedMomoTransaction {
   errorMessage?: string;
 }
 
+/**
+ * Maps high-level guess names to Cedi Wise category IDs
+ */
 export const CATEGORY_MAP: Record<string, string> = {
   Food: 'food_out',
   'Airtime & Data': 'data',
@@ -35,8 +59,7 @@ export const CATEGORY_MAP: Record<string, string> = {
   General: 'other',
 };
 
-// Regex helpers
-const IGNORE = 'i';
+// ─── SECTION 2: SMART REGEX PATTERNS ────────────────────────────
 
 // Failed transactions check (Safety first — don't log failed payments!)
 const FAILED_REGEX = /has failed|failed to send/i;
@@ -59,7 +82,7 @@ const TX_ID_REGEX = /(?:Financial Transaction Id|Transaction ID)\s*:\s*(\d+)/i;
 // Reference pattern: "Reference: Lunch."
 const REFERENCE_REGEX = /Reference\s*:\s*([^.\n]+)/i;
 
-/** Helper to clean and convert string amounts like "1,250.50" into numbers */
+/** Helper to convert string amounts like "1,250.50" into clean numbers */
 function cleanAmount(raw: string): number {
   if (!raw) return 0;
   const cleaned = raw.replace(/,/g, '').trim();
@@ -67,7 +90,7 @@ function cleanAmount(raw: string): number {
   return isNaN(val) ? 0 : val;
 }
 
-/** Helper to clean vendor names by removing trailing words like 'completed' */
+/** Helper to clean vendor names by removing trailing sentences like 'completed' */
 function cleanVendor(vendor: string): string {
   if (!vendor) return '';
   return vendor
@@ -78,16 +101,18 @@ function cleanVendor(vendor: string): string {
     .trim();
 }
 
+// ─── SECTION 3: CATEGORY & INCOME GUESSERS ──────────────────────
+
 /**
- * Smart Category Guesser
- * Automatically guesses what you bought based on the shop or counterparty name.
+ * Smart Category Guesser for Expenses
+ * Automatically guesses what you bought based on the shop or reference keywords.
  */
 export function guessCategory(vendor: string, reference: string | null = ''): string {
   const combined = `${vendor} ${reference || ''}`.toLowerCase();
 
   // Food & Dining
   if (
-    /kfc|papa's|papaye|chop|food|restaurant|pizza|bakery|buka|shawarma|waakye|jollof|burger|cafe|eatery|dining|kitchen|grill|barb|bistro|canteen/i.test(
+    /kfc|papa's|papaye|chop|food|restaurant|pizza|bakery|buka|shawarma|waakye|jollof|burger|cafe|eatery|dining|kitchen|grill|barb|bistro|canteen|starbites/i.test(
       combined
     )
   ) {
@@ -130,22 +155,55 @@ export function guessCategory(vendor: string, reference: string | null = ''): st
     return 'Giving & Tithe';
   }
 
-  // Default fallback
   return 'General';
 }
 
 /**
+ * Smart Classifier for Incoming Money
+ * Answers the user's question: "What if receiving money too?"
+ */
+export function guessIncomeSubtype(vendor: string, reference: string | null = '', rawText: string = ''): MomoIncomeSubtype {
+  const combined = `${vendor} ${reference || ''} ${rawText}`.toLowerCase();
+
+  // 1. Cash In / Deposit from an agent (Physical cash put into wallet)
+  if (/cash in|cash in received|deposit|free transaction on mtn/i.test(combined)) {
+    return 'cash_in';
+  }
+
+  // 2. Loans received (e.g. XTRACASH, Fido)
+  if (/xtracash|loan|fido|quickcredit|borrow/i.test(combined)) {
+    return 'loan';
+  }
+
+  // 3. Reimbursement from friend (paying back shared expense)
+  if (/repay|reimburse|refund|payback|pay back|debt payback|share|contribution/i.test(combined)) {
+    return 'reimbursement';
+  }
+
+  // 4. Allowance / Pocket Money from parents
+  if (/feeding|allowance|hostel|handout|school|tuition|mum|mummy|dad|daddy|father|mother|parents/i.test(combined)) {
+    return 'allowance';
+  }
+
+  // Default fallback for unexpected gifts or earnings
+  return 'windfall';
+}
+
+// ─── SECTION 4: MAIN DECODER ENGINE ─────────────────────────────
+
+/**
  * Main Decoder Function
- * Pass in any MTN MoMo SMS text string and get structured transaction data back.
+ * Pass in any raw MTN MoMo SMS text string and get structured transaction data back.
  */
 export function parseMomoSms(body: string): ParsedMomoTransaction {
   const trimmed = (body || '').trim();
 
-  // 1. Check if the message failed
+  // 1. Check if the transaction failed
   if (FAILED_REGEX.test(trimmed)) {
     return {
       success: false,
       type: 'expense',
+      incomeSubtype: null,
       amount: 0,
       vendor: '',
       category: 'General',
@@ -155,7 +213,7 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
       transactionId: null,
       reference: null,
       rawText: trimmed,
-      errorMessage: 'This transaction failed — no money was deducted.',
+      errorMessage: 'This transaction failed — no money was deducted or added.',
     };
   }
 
@@ -236,6 +294,7 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
       return {
         success: false,
         type: 'expense',
+        incomeSubtype: null,
         amount: 0,
         vendor: '',
         category: 'General',
@@ -263,13 +322,15 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
   const refMatch = trimmed.match(REFERENCE_REGEX);
   const reference = refMatch ? refMatch[1].trim() : null;
 
-  // 4. Suggest category
+  // 4. Suggest category & income classification
   const category = guessCategory(vendor, reference);
   const categoryId = CATEGORY_MAP[category] || 'other';
+  const incomeSubtype = type === 'income' ? guessIncomeSubtype(vendor, reference, trimmed) : null;
 
   return {
     success: true,
     type,
+    incomeSubtype,
     amount,
     vendor,
     category,
