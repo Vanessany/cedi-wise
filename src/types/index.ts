@@ -671,6 +671,7 @@ export type BadgeDefinition = {
   name: string;
   emoji: string;
   type: 'common' | 'rare' | 'epic' | 'legendary';
+  rarity?: 'common' | 'rare' | 'epic' | 'legendary' | string;
   description: string;       // What it means
   condition: string;         // Human-readable condition
   checkFunction: string;     // Name of the function that checks if earned
@@ -683,6 +684,7 @@ export type BadgeDefinition = {
 export type Level = {
   level: number;    // 1-10
   title: string;    // E.g. "Cedi Beginner", "Budget Boss", "Financial Champion"
+  name?: string;    // Alias for title
   emoji: string;    // Level icon
   minXP: number;    // XP needed to reach this level
   maxXP: number;    // XP ceiling before next level

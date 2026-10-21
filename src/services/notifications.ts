@@ -215,7 +215,7 @@ export const cancelAllNotifications = async () => {
 };
 
 export const handleNotificationTap = (response: Notifications.NotificationResponse) => {
-  const type = response.notification.request.content.data.type;
+  const type = response.notification.request.content.data?.type;
   
   switch (type) {
     case 'morning_checkin':

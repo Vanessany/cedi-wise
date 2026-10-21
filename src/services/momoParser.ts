@@ -26,7 +26,8 @@ export type MomoIncomeSubtype =
   | 'windfall'       // Surprise gift/bonus to split into savings
   | 'reimbursement'  // A friend paying you back for lunch/trotro
   | 'cash_in'        // Physical cash deposited with a MoMo agent
-  | 'loan';          // Loan disbursement (e.g. XTRACASH) to repay
+  | 'loan'           // Loan disbursement (e.g. XTRACASH) to repay
+  | 'other';         // Custom / other incoming money
 
 export interface ParsedMomoTransaction {
   success: boolean;

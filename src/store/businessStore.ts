@@ -19,6 +19,7 @@ interface BusinessState {
   loadBusinesses: (userId: string) => Promise<void>;
   addBusiness: (userId: string, data: Omit<BusinessTracker, 'id' | 'user_id' | 'created_at'>) => Promise<void>;
   loadTransactions: (businessId: string) => Promise<void>;
+  addTransaction: (userId: string, businessId: string, txData: Omit<BusinessTransaction, 'id' | 'user_id' | 'created_at'>) => Promise<void>;
   deleteBusiness: (userId: string, businessId: string) => Promise<void>;
 }
 

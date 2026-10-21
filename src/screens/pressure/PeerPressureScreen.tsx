@@ -248,7 +248,6 @@ function ScenarioCard({ scenario, onCopy }: { scenario: Scenario; onCopy: (txt: 
             <TouchableOpacity 
               key={idx} 
               style={[styles.scriptItem, { backgroundColor: colors.background, borderColor: colors.border }]} 
-              onCopy={() => onCopy(script)}
               onPress={() => onCopy(script)}
             >
               <Text style={[styles.scriptText, { color: colors.textSecondary }]}>{script}</Text>

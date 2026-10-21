@@ -60,7 +60,7 @@ export default function LevelUpModal({ visible, oldLevel, newLevelData, xpEarned
           </View>
 
           <Text style={styles.emojiHero}>{newLevelData.emoji}</Text>
-          <Text style={styles.rankName}>{newLevelData.name}</Text>
+          <Text style={styles.rankName}>{newLevelData.title}</Text>
           
           <View style={styles.xpPill}>
             <Text style={styles.xpTxt}>+{xpEarned} XP Earned</Text>

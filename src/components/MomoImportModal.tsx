@@ -6,14 +6,15 @@
  *  2. Passes the text to `parseMomoSms` decoder.
  *  3. Displays a clean, ADHD-friendly review card.
  *  4. Handles BOTH Money Out (Expenses) and Money In (Income):
- *     - EXPENSES: Edit category, remember vendor, or exclude from budget.
+ *     - EXPENSES: Edit category, input custom 'Other' details, toggle
+ *       cash/momo/bank, remember vendor, or exclude from budget.
  *     - INCOME: Choose whether it's Allowance, Windfall, Cash Deposit,
- *       Friend Reimbursement, or a Loan!
+ *       Friend Reimbursement, Loan, or Other custom income!
  *
  * 🧠 ADHD & COLLABORATOR FRIENDLY:
  *  - High visual contrast in both Light & Dark themes (no washed-out text)
+ *  - Supports Physical Cash, MoMo Wallet & Bank Accounts
  *  - Safe global navigation routing
- *  - Fully commented for team members and project presentations
  * ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  */
 
@@ -146,6 +147,21 @@ const INCOME_OPTIONS: IncomeOptionConfig[] = [
       darkSub: '#FFCDD2',
     },
   },
+  {
+    type: 'other',
+    emoji: '❓',
+    title: 'Other / Custom Income',
+    subtitle: 'Sold an item, freelance gig, or gift. Specify details below.',
+    theme: {
+      lightBg: '#ECEFF1',
+      darkBg: '#1A232A',
+      border: '#78909C',
+      lightTitle: '#37474F',
+      darkTitle: '#B0BEC5',
+      lightSub: '#546E7A',
+      darkSub: '#CFD8DC',
+    },
+  },
 ];
 
 export default function MomoImportModal({ visible, onClose, navigation }: Props) {
@@ -166,6 +182,9 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
   const [excludeFromBudget, setExcludeFromBudget] = useState(false);
   const [rememberVendor, setRememberVendor] = useState(true);
   const [incomeType, setIncomeType] = useState<MomoIncomeSubtype>('allowance');
+  const [paymentMethod, setPaymentMethod] = useState<'momo' | 'cash' | 'bank'>('momo');
+  const [customCategoryNote, setCustomCategoryNote] = useState('');
+  const [customIncomeNote, setCustomIncomeNote] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   // ─── LIFECYCLE ──────────────────────────────────────────────────
@@ -186,6 +205,9 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
     setExcludeFromBudget(false);
     setRememberVendor(true);
     setIncomeType('allowance');
+    setPaymentMethod('momo');
+    setCustomCategoryNote('');
+    setCustomIncomeNote('');
     setIsSaving(false);
   };
 
@@ -276,10 +298,12 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
         await saveVendorCategory(vendorName.trim(), selectedCategoryId);
       }
 
-      // 2. Prepare descriptive note
+      // 2. Prepare descriptive note with payment method and custom note
+      const methodTag = paymentMethod === 'cash' ? 'Cash' : paymentMethod === 'bank' ? 'Bank' : 'MoMo';
+      const customNote = selectedCategoryId === 'other' && customCategoryNote.trim() ? ` [${customCategoryNote.trim()}]` : '';
       const refNote = parsed?.reference ? ` (Ref: ${parsed.reference})` : '';
-      const txNote = parsed?.transactionId ? ` [MoMo ID: ${parsed.transactionId}]` : '';
-      const description = `${vendorName.trim() || 'MoMo Payment'}${refNote}${txNote}`;
+      const txNote = parsed?.transactionId ? ` [TxID: ${parsed.transactionId}]` : '';
+      const description = `${vendorName.trim() || 'Payment'}${customNote} (${methodTag})${refNote}${txNote}`;
 
       // 3. Current daily remaining
       const currentDailyRemaining = dailyBudget - todaySpent;
@@ -304,13 +328,13 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
       showToast(
         excludeFromBudget
           ? `Logged GH₵${finalAmount.toFixed(2)} (Excluded from budget) 🛡️`
-          : `Logged GH₵${finalAmount.toFixed(2)} with MoMo! ✨`,
+          : `Logged GH₵${finalAmount.toFixed(2)} (${methodTag})! ✨`,
         'success'
       );
 
       onClose();
     } catch (e: any) {
-      console.error('Error saving MoMo expense:', e);
+      console.error('Error saving expense:', e);
       Alert.alert('Save Failed', e?.message || 'Could not record transaction.');
     } finally {
       setIsSaving(false);
@@ -331,13 +355,14 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
 
     try {
       const sender = vendorName.trim() || 'MoMo Sender';
+      const methodTag = paymentMethod === 'cash' ? 'Cash' : paymentMethod === 'bank' ? 'Bank' : 'MoMo';
 
       switch (incomeType) {
         // Option 1: Monthly allowance / pocket money (increases living budget)
         case 'allowance': {
           await logIncome(user.id, {
             amount: finalAmount,
-            source: 'Allowance / Pocket Money',
+            source: `Allowance / Pocket Money (${methodTag})`,
             sourcePerson: sender,
             splits: {
               living: finalAmount,
@@ -352,7 +377,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
             discussedWithAi: false,
           });
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          showToast(`GH₵${finalAmount.toFixed(2)} added to living allowance! 🎁`, 'success');
+          showToast(`GH₵${finalAmount.toFixed(2)} added to living allowance (${methodTag})! 🎁`, 'success');
           onClose();
           break;
         }
@@ -363,6 +388,8 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
           navigate('ReceivedMoney', {
             initialAmount: finalAmount,
             initialPerson: sender,
+            initialPaymentMethod: paymentMethod,
+            initialNote: customIncomeNote,
           });
           break;
         }
@@ -372,7 +399,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
           addWindfallToLiving(finalAmount);
           await logIncome(user.id, {
             amount: finalAmount,
-            source: 'Friend Reimbursement',
+            source: `Friend Reimbursement (${methodTag})`,
             sourcePerson: sender,
             splits: {
               living: finalAmount,
@@ -387,7 +414,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
             discussedWithAi: false,
           });
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          showToast(`Budget restored by GH₵${finalAmount.toFixed(2)}! 🔄`, 'success');
+          showToast(`Budget restored by GH₵${finalAmount.toFixed(2)} (${methodTag})! 🔄`, 'success');
           onClose();
           break;
         }
@@ -396,7 +423,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
         case 'cash_in': {
           await logIncome(user.id, {
             amount: finalAmount,
-            source: 'MoMo Cash Deposit (Agent)',
+            source: `Cash-to-MoMo Deposit (${methodTag})`,
             sourcePerson: sender,
             splits: {
               living: 0,
@@ -411,7 +438,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
             discussedWithAi: false,
           });
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          showToast(`Recorded GH₵${finalAmount.toFixed(2)} cash deposit 🏧`, 'success');
+          showToast(`Recorded GH₵${finalAmount.toFixed(2)} deposit 🏧`, 'success');
           onClose();
           break;
         }
@@ -422,16 +449,41 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
             type: 'i_owe',
             person_name: sender,
             amount: finalAmount,
-            reason: `MoMo Loan (Ref: ${parsed?.transactionId || 'App'})`,
+            reason: `Loan via ${methodTag} (Ref: ${parsed?.transactionId || 'App'})`,
           });
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           showToast(`GH₵${finalAmount.toFixed(2)} added to Debt Tracker! 💳`, 'success');
           onClose();
           break;
         }
+
+        // Option 6: Other / Custom Income
+        case 'other': {
+          const note = customIncomeNote.trim() || 'Custom Income';
+          await logIncome(user.id, {
+            amount: finalAmount,
+            source: `${note} (${methodTag})`,
+            sourcePerson: sender,
+            splits: {
+              living: finalAmount,
+              emergency: 0,
+              investment: 0,
+              debt: 0,
+              tithe: 0,
+              fun: 0,
+              business: 0,
+              savings_goal: 0,
+            },
+            discussedWithAi: false,
+          });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          showToast(`Recorded GH₵${finalAmount.toFixed(2)} (${note})! ✨`, 'success');
+          onClose();
+          break;
+        }
       }
     } catch (e: any) {
-      console.error('Failed to handle incoming MoMo money:', e);
+      console.error('Failed to handle incoming money:', e);
       Alert.alert('Error', e?.message || 'Could not process incoming transaction.');
     } finally {
       setIsSaving(false);
@@ -617,6 +669,50 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                     </View>
                   </View>
 
+                  {/* Payment / Account Method Selector */}
+                  <View style={styles.methodContainer}>
+                    <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                      {parsed.type === 'income' ? 'Received via:' : 'Paid with:'}
+                    </Text>
+                    <View style={styles.methodRow}>
+                      {[
+                        { id: 'momo', label: '📱 MoMo Wallet', color: '#FFB300' },
+                        { id: 'cash', label: '💵 Physical Cash', color: '#2D8A4E' },
+                        { id: 'bank', label: '🏦 Bank Account', color: '#1976D2' },
+                      ].map((m) => {
+                        const isSelected = paymentMethod === m.id;
+                        return (
+                          <TouchableOpacity
+                            key={m.id}
+                            style={[
+                              styles.methodBtn,
+                              {
+                                backgroundColor: isSelected ? m.color : colors.inputBackground,
+                                borderColor: isSelected ? m.color : colors.border,
+                              },
+                            ]}
+                            onPress={() => {
+                              Haptics.selectionAsync();
+                              setPaymentMethod(m.id as any);
+                            }}
+                          >
+                            <Text
+                              style={[
+                                styles.methodBtnTxt,
+                                {
+                                  color: isSelected ? (m.id === 'momo' ? '#000' : '#FFF') : colors.text,
+                                  fontWeight: isSelected ? '800' : '600',
+                                },
+                              ]}
+                            >
+                              {m.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+
                   {/* Vendor / Counterparty Input */}
                   <View style={styles.fieldSection}>
                     <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
@@ -690,6 +786,30 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                         </ScrollView>
                       </View>
 
+                      {/* Custom Note input if 'Other' category is selected */}
+                      {selectedCategoryId === 'other' && (
+                        <View style={styles.fieldSection}>
+                          <Text style={[styles.specifyLabel, { color: colors.primary }]}>
+                            Specify what 'Other' is for:
+                          </Text>
+                          <TextInput
+                            style={[
+                              styles.fieldInput,
+                              {
+                                backgroundColor: colors.inputBackground,
+                                color: colors.text,
+                                borderColor: colors.primary,
+                                borderWidth: 1.5,
+                              },
+                            ]}
+                            value={customCategoryNote}
+                            onChangeText={setCustomCategoryNote}
+                            placeholder="e.g. Laundry, Printing, Gym, Barbershop, Room repairs"
+                            placeholderTextColor={colors.textTertiary}
+                          />
+                        </View>
+                      )}
+
                       {/* Toggles */}
                       <View style={[styles.togglesCard, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
                         {/* Remember Vendor Toggle */}
@@ -743,7 +863,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                         >
                           <Ionicons name="checkmark-circle" size={22} color="#FFF" />
                           <Text style={styles.saveBtnText}>
-                            {isSaving ? 'Saving...' : `Log GH₵${parseFloat(amountStr || '0').toFixed(2)} →`}
+                            {isSaving ? 'Saving...' : `Log GH₵${parseFloat(amountStr || '0').toFixed(2)} (${paymentMethod === 'cash' ? 'Cash' : paymentMethod === 'bank' ? 'Bank' : 'MoMo'}) →`}
                           </Text>
                         </TouchableOpacity>
 
@@ -769,7 +889,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                         What kind of money did you receive?
                       </Text>
 
-                      {/* 5 High-Contrast Income Intent Cards */}
+                      {/* 6 High-Contrast Income Intent Cards */}
                       <View style={styles.incomeOptionsList}>
                         {INCOME_OPTIONS.map((opt) => {
                           const isSelected = incomeType === opt.type;
@@ -815,6 +935,30 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                           );
                         })}
                       </View>
+
+                      {/* Custom Note input if 'Other' income is selected */}
+                      {incomeType === 'other' && (
+                        <View style={styles.fieldSection}>
+                          <Text style={[styles.specifyLabel, { color: colors.primary }]}>
+                            Specify what this income is for:
+                          </Text>
+                          <TextInput
+                            style={[
+                              styles.fieldInput,
+                              {
+                                backgroundColor: colors.inputBackground,
+                                color: colors.text,
+                                borderColor: colors.primary,
+                                borderWidth: 1.5,
+                              },
+                            ]}
+                            value={customIncomeNote}
+                            onChangeText={setCustomIncomeNote}
+                            placeholder="e.g. Sold old textbook, Freelance graphic design, Cash gift"
+                            placeholderTextColor={colors.textTertiary}
+                          />
+                        </View>
+                      )}
 
                       {/* Income Action Button */}
                       <View style={styles.actionBlock}>
@@ -1016,6 +1160,23 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
+  methodContainer: {
+    marginBottom: 16,
+  },
+  methodRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  methodBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+    borderWidth: 1.5,
+  },
+  methodBtnTxt: {
+    fontSize: 12,
+  },
   fieldSection: {
     marginBottom: 16,
   },
@@ -1023,6 +1184,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     marginBottom: 8,
+  },
+  specifyLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 6,
   },
   fieldInput: {
     borderRadius: 14,

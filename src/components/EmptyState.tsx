@@ -3,17 +3,21 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 
 interface EmptyStateProps {
-  emoji: string;
+  emoji?: string;
+  icon?: string;
   title: string;
-  description: string;
+  description?: string;
+  message?: string;
   actionText?: string;
   onAction?: () => void;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
   emoji,
+  icon,
   title,
   description,
+  message,
   actionText,
   onAction,
 }) => {
@@ -21,9 +25,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 
   return (
     <View style={styles.container}>
-      <Text style={styles.emoji}>{emoji}</Text>
+      <Text style={styles.emoji}>{emoji || '📝'}</Text>
       <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-      <Text style={[styles.description, { color: colors.textSecondary }]}>{description}</Text>
+      <Text style={[styles.description, { color: colors.textSecondary }]}>{description || message || ''}</Text>
       {actionText && onAction && (
         <TouchableOpacity 
           style={[styles.button, { backgroundColor: colors.primary || '#4CAF50' }]} 

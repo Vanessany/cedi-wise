@@ -21,6 +21,7 @@ interface IncomeState {
     aiRecommendation?: string;
     userChoice?: string;
     discussedWithAi: boolean;
+    description?: string | null;
   }) => Promise<{ xpEarned: number }>;
 }
 
@@ -52,13 +53,14 @@ export const useIncomeStore = create<IncomeState>((set, get) => ({
     set({ loading: true });
     
     const now = new Date().toISOString();
-    const { amount, source, sourcePerson, splits, aiRecommendation, userChoice, discussedWithAi } = data;
+    const { amount, source, sourcePerson, splits, aiRecommendation, userChoice, discussedWithAi, description } = data;
 
     const incomeRecord = {
       user_id: userId,
       amount,
       source,
       source_person: sourcePerson,
+      description: description || null,
       to_debt: splits.debt,
       to_emergency: splits.emergency,
       to_investment: splits.investment,

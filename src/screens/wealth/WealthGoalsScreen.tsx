@@ -61,6 +61,8 @@ export default function WealthGoalsScreen() {
       current_amount: 0,
       icon: selectedIcon,
       target_date: null,
+      deadline: null,
+      strategy: null,
       category: 'general',
       status: 'active',
       priority: 1,

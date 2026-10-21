@@ -39,20 +39,22 @@ export default function BadgeUnlockModal({ visible, badge, onClose }: Props) {
 
   if (!badge) return null;
 
+  const rarity = ((badge as any).rarity || badge.type || 'common').toString();
+
   const getRarityColor = () => {
-    switch (badge.rarity) {
-      case 'Legendary': return '#FFB300';
-      case 'Epic': return '#9C27B0';
-      case 'Rare': return '#2196F3';
+    switch (rarity.toLowerCase()) {
+      case 'legendary': return '#FFB300';
+      case 'epic': return '#9C27B0';
+      case 'rare': return '#2196F3';
       default: return '#4CAF50';
     }
   };
 
   const getBgColor = () => {
-    switch (badge.rarity) {
-      case 'Legendary': return '#FFF8E1';
-      case 'Epic': return '#F3E5F5';
-      case 'Rare': return '#E3F2FD';
+    switch (rarity.toLowerCase()) {
+      case 'legendary': return '#FFF8E1';
+      case 'epic': return '#F3E5F5';
+      case 'rare': return '#E3F2FD';
       default: return '#E8F5E9';
     }
   };
@@ -70,7 +72,7 @@ export default function BadgeUnlockModal({ visible, badge, onClose }: Props) {
           </View>
 
           <View style={[styles.rarityPill, { backgroundColor: getRarityColor() }]}>
-            <Text style={styles.rarityTxt}>{badge.rarity.toUpperCase()}</Text>
+            <Text style={styles.rarityTxt}>{rarity.toUpperCase()}</Text>
           </View>
 
           <Text style={styles.badgeName}>{badge.name}</Text>
