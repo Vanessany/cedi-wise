@@ -98,6 +98,7 @@ export default function AppNavigator() {
       <Stack.Screen name="Meals"      component={MealPlannerScreen} />
       <Stack.Screen name="Pressure"   component={PeerPressureScreen} />
       <Stack.Screen name="Wealth"     component={WealthNavigator} />
+      <Stack.Screen name="WealthTab"  component={WealthNavigator} />
       <Stack.Screen name="Hustle"     component={SideHustleScreen} />
       <Stack.Screen name="FutureMe"   component={FutureMeScreen} />
       <Stack.Screen name="Challenges" component={ChallengeScreen} />

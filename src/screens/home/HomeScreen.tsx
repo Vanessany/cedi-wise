@@ -15,6 +15,7 @@ import FuelGauge from '../../components/FuelGauge';
 import QuickLogModal, { QuickLogCategory } from '../../components/QuickLogModal';
 import MomoImportModal from '../../components/MomoImportModal';
 import FeatureCard from '../../components/FeatureCard';
+import { navigate } from '../../services/navigation';
 import { useNetWorthStore } from '../../store/netWorthStore';
 import { useBuddyStore } from '../../store/buddyStore';
 import { Ionicons } from '@expo/vector-icons';
@@ -152,7 +153,11 @@ export default function HomeScreen({ navigation }: any) {
 
   const navigateTo = (screen: string, params?: any) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    navigation.navigate(screen, params);
+    try {
+      navigation.navigate(screen, params);
+    } catch {
+      navigate(screen, params);
+    }
   };
 
   return (
