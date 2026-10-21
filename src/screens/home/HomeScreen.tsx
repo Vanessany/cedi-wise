@@ -13,6 +13,7 @@ import { usePortfolioStore } from '../../store/portfolioStore';
 import { useQuizStore } from '../../store/quizStore';
 import FuelGauge from '../../components/FuelGauge';
 import QuickLogModal, { QuickLogCategory } from '../../components/QuickLogModal';
+import MomoImportModal from '../../components/MomoImportModal';
 import FeatureCard from '../../components/FeatureCard';
 import { useNetWorthStore } from '../../store/netWorthStore';
 import { useBuddyStore } from '../../store/buddyStore';
@@ -62,6 +63,7 @@ export default function HomeScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<QuickLogCategory | null>(null);
+  const [showMomoModal, setShowMomoModal] = useState(false);
   
   const greeting = getGreeting();
   const firstName = user?.name ? user.name.split(' ')[0] : 'Friend';
@@ -251,6 +253,36 @@ export default function HomeScreen({ navigation }: any) {
           </Text>
         </TouchableOpacity>
 
+        {/* MOMO SMS QUICK IMPORT BAR */}
+        <TouchableOpacity 
+          style={[styles.momoQuickBar, { backgroundColor: isDark ? colors.card : '#FFF9C4', borderColor: '#FFD54F' }]} 
+          activeOpacity={0.85}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            setShowMomoModal(true);
+          }}
+        >
+          <View style={styles.momoQuickBarLeft}>
+            <View style={styles.momoQuickIcon}>
+              <Ionicons name="flash" size={18} color="#000" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={[styles.momoQuickTitle, { color: isDark ? '#FFD54F' : '#F57F17' }]}>
+                  ✨ Paste MoMo Alert
+                </Text>
+                <View style={styles.momoNewPill}>
+                  <Text style={styles.momoNewPillText}>AUTO-LOG</Text>
+                </View>
+              </View>
+              <Text style={[styles.momoQuickSub, { color: colors.textSecondary }]}>
+                Auto-reads amount, shop, balance & fees
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={isDark ? '#FFD54F' : '#F57F17'} />
+        </TouchableOpacity>
+
         {/* QUICK LOG GRID */}
         <View style={styles.section}>
           <Text style={[styles.sectionHeader, { color: colors.text }]}>Log an Expense</Text>
@@ -347,6 +379,12 @@ export default function HomeScreen({ navigation }: any) {
         category={selectedCategory}
         onClose={() => setSelectedCategory(null)}
       />
+
+      <MomoImportModal 
+        visible={showMomoModal}
+        onClose={() => setShowMomoModal(false)}
+        navigation={navigation}
+      />
     </SafeAreaView>
   );
 }
@@ -405,5 +443,47 @@ const styles = StyleSheet.create({
   notifPromptText: { fontSize: 13, fontWeight: '700', marginLeft: 10 },
   headerRight: { flexDirection: 'row', alignItems: 'center' },
   buddyIcon: { marginRight: 15, position: 'relative' },
-  notifBadge: { position: 'absolute', top: -2, right: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: '#F44336', borderWidth: 2 }
+  notifBadge: { position: 'absolute', top: -2, right: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: '#F44336', borderWidth: 2 },
+  momoQuickBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    marginBottom: 20,
+  },
+  momoQuickBarLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  momoQuickIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFCC00',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  momoQuickTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  momoNewPill: {
+    backgroundColor: '#FFCC00',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  momoNewPillText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#000',
+  },
+  momoQuickSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
 });

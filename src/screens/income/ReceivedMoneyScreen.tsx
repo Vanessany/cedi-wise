@@ -36,9 +36,9 @@ export default function ReceivedMoneyScreen({ navigation, route }: any) {
   const initialSource = route?.params?.initialSource as IncomeSource;
 
   const [step, setStep] = useState<Step>(1);
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(route?.params?.initialAmount ? String(route?.params?.initialAmount) : '');
   const [sourceId, setSourceId] = useState<IncomeSource | null>(initialSource || null);
-  const [sourcePerson, setSourcePerson] = useState('');
+  const [sourcePerson, setSourcePerson] = useState(route?.params?.initialPerson || '');
   const [selectedOption, setSelectedOption] = useState<SplitOption | null>(null);
   const [xpEarned, setXpEarned] = useState(0);
 

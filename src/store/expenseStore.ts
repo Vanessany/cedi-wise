@@ -24,6 +24,7 @@ export interface ExpenseInput {
   date?: Date;
   isNeed?: boolean;
   feeling?: 'worth_it' | 'neutral' | 'regret' | 'necessary';
+  excludeFromBudget?: boolean;
 }
 
 export interface CategoryBreakdown {
@@ -130,36 +131,38 @@ export const useExpenseStore = create<ExpenseState>((set, get) => ({
     try {
       const user = useUserStore.getState().user;
       
-      // 1. Calculate guilt check BEFORE saving
-      const guiltCheck = shouldTriggerGuiltCheck({
-        amount: expense.amount,
-        category: expense.category,
-        isNeed: expense.isNeed ?? true,
-        dailyBudget,
-        dailyRemaining: currentDailyRemaining,
-        monthRemaining,
-        daysRemaining,
-        guiltCheckThreshold: user?.guilt_check_threshold || 30,
-        todaySpent: dailyBudget - currentDailyRemaining
-      });
-
-      if (guiltCheck.trigger) {
-        const guiltContent = generateGuiltCheckMessage({
+      // 1. Calculate guilt check BEFORE saving (skip if user excluded from daily budget)
+      if (!expense.excludeFromBudget) {
+        const guiltCheck = shouldTriggerGuiltCheck({
           amount: expense.amount,
           category: expense.category,
-          reason: guiltCheck.reason,
-          severity: guiltCheck.severity,
-          personality: user?.personality || 'coach_esi',
+          isNeed: expense.isNeed ?? true,
+          dailyBudget,
           dailyRemaining: currentDailyRemaining,
-          daysRemaining
+          monthRemaining,
+          daysRemaining,
+          guiltCheckThreshold: user?.guilt_check_threshold || 30,
+          todaySpent: dailyBudget - currentDailyRemaining
         });
 
-        // Store pending logic
-        set({ pendingExpense: expense, pendingGuiltContent: guiltContent, loading: false });
-        return { success: false, shouldTriggerGuiltCheck: true, guiltContent };
+        if (guiltCheck.trigger) {
+          const guiltContent = generateGuiltCheckMessage({
+            amount: expense.amount,
+            category: expense.category,
+            reason: guiltCheck.reason,
+            severity: guiltCheck.severity,
+            personality: user?.personality || 'coach_esi',
+            dailyRemaining: currentDailyRemaining,
+            daysRemaining
+          });
+
+          // Store pending logic
+          set({ pendingExpense: expense, pendingGuiltContent: guiltContent, loading: false });
+          return { success: false, shouldTriggerGuiltCheck: true, guiltContent };
+        }
       }
 
-      // If NO guilt check needed, save immediately
+      // If NO guilt check needed (or excluded from budget), save immediately
       set({ pendingExpense: expense });
       const saved = await get().confirmExpense(userId);
       return { success: saved, shouldTriggerGuiltCheck: false };
@@ -197,7 +200,10 @@ export const useExpenseStore = create<ExpenseState>((set, get) => ({
         .select()
         .single();
 
-      useBudgetStore.getState().addExpenseToBudget(pendingExpense.amount);
+      // Only deduct from budget if not excluded by user
+      if (!pendingExpense.excludeFromBudget) {
+        useBudgetStore.getState().addExpenseToBudget(pendingExpense.amount);
+      }
       await get().loadExpenses(userId, targetDate);
 
       // Award XP
