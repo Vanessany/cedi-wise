@@ -848,7 +848,7 @@ const styles = StyleSheet.create({
   historyBal: { fontSize: 11, marginTop: 2 },
   aiTag: { fontSize: 10, marginTop: 6, fontWeight: '700' },
 
-  celebOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center', zIndex: 999 },
+  celebOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center', zIndex: 999 },
   celebEmoji: { fontSize: 80, marginBottom: 20 },
   celebTitle: { fontSize: 32, fontWeight: '900', color: '#1A1A1A', marginBottom: 8 },
   celebMsg: { fontSize: 18, color: '#424242', fontWeight: '600' },

@@ -58,8 +58,14 @@ export default function AppNavigator() {
   }, []);
 
   useEffect(() => {
-    if (user) setUser(user);
-  }, [user]);
+    if (user) {
+      setUser(user);
+      // If user has a monthly_allowance, they've already onboarded in the past
+      if (user.monthly_allowance > 0 && !isOnboarded) {
+        useUserStore.getState().completeOnboarding();
+      }
+    }
+  }, [user, isOnboarded]);
 
   if (authLoading || !onboardingChecked) return <SplashScreen />;
 

@@ -53,6 +53,7 @@ export default function WealthScreen({ navigation }: any) {
     setRefreshing(false);
   };
 
+  return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
       

@@ -38,8 +38,45 @@
 
 ---
 
-## 🚀 Getting Started
-Ready to get it running? Check out our [Layman's Deployment Guide](./DEPLOYMENT_GUIDE.md) for step-by-step instructions.
+## 🚀 Quick Start for Group Members & Collaborators
+
+### 1. Clone & Install
+```bash
+# Clone the repository
+git clone https://github.com/YOUR_USERNAME/cedi-wise.git
+cd cedi-wise
+
+# Install dependencies
+npm install
+```
+
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env`:
+```bash
+cp .env.example .env
+```
+Add your Supabase URL and Anon key in `.env` (ask the project lead if you don't have these).
+
+### 3. Run Locally
+```bash
+# Start the Expo development server
+npx expo start -c
+```
+- Press `a` to open in Android Emulator
+- Press `i` to open in iOS Simulator
+- Press `w` to open in Web browser
+- Scan the terminal QR code with the **Expo Go** app on your physical phone (both devices must be on the same Wi-Fi)
+
+---
+
+## 📱 Mobile Preview (Zero Setup via Expo Go)
+Group members can test the app directly on their phones without setting up a development environment:
+1. Download **Expo Go** on iOS (App Store) or Android (Google Play).
+2. Open the published project:
+   👉 [https://expo.dev/@vanieee/Cedi-Wise](https://expo.dev/@vanieee/Cedi-Wise)
+3. Tap **"Open with Expo Go"** to view and test the live app!
+
+---
 
 ## 🤝 Contributing
 I welcome contributions! If you have ideas for new features or find a bug, feel free to:

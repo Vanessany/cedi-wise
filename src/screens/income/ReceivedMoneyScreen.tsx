@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
   applyBtn: { flex: 1.5, backgroundColor: '#2D8A4E', alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
   applyBtnText: { color: '#FFF', fontSize: 18, fontWeight: '800' },
 
-  confettiContainer: { ...StyleSheet.absoluteFillObject, zIndex: 10, pointerEvents: 'none' },
+  confettiContainer: { ...StyleSheet.absoluteFill, zIndex: 10, pointerEvents: 'none' },
   lottie: { flex: 1 },
   successIcon: { alignItems: 'center', marginBottom: 20 },
   summaryCard: { backgroundColor: '#F9FAFB', borderRadius: 16, padding: 20, marginBottom: 24 },

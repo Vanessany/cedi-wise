@@ -17,7 +17,7 @@ expo-env.d.ts
 # Environment
 .env
 .env.local
-.env.example
+.env*.local
 
 # Build
 build/

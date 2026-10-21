@@ -6,11 +6,6 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#2D8A4E"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -21,7 +16,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#2D8A4E"
       },
       "package": "com.cediwiseapp.cediwise",
@@ -29,12 +24,8 @@
       "permissions": [
         "android.permission.NOTIFICATIONS",
         "android.permission.VIBRATE",
-        "android.permission.RECORD_AUDIO",
-        "android.permission.NOTIFICATIONS",
-        "android.permission.VIBRATE",
         "android.permission.RECORD_AUDIO"
-      ],
-      "googleServicesFile": "./google-services.json"
+      ]
     },
     "plugins": [
       "expo-notifications",
@@ -43,19 +34,30 @@
         {
           "photosPermission": "Allow Cedi Wise to access your photos for asset tracking."
         }
+      ],
+      "expo-sharing",
+      "expo-status-bar",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#2D8A4E"
+        }
       ]
     ],
-    "extra": {
-      "eas": {
-        "projectId": "9e378316-f8ce-4894-bd82-c705af359e80"
-      }
-    },
     "owner": "vanieee",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "sdkVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8536134e-1329-4d8f-8c8e-3778863ea959"
+      }
     },
     "updates": {
-      "url": "https://u.expo.dev/9e378316-f8ce-4894-bd82-c705af359e80"
+      "url": "https://u.expo.dev/8536134e-1329-4d8f-8c8e-3778863ea959"
     }
   }
 }

@@ -65,7 +65,8 @@ Now comes the exciting part!
 ---
 
 ## 🤖 Phase 5: Setting Up the AI (Optional but Recommended)
-To make your AI coaches (Esi & Ama) smart, you need one last thing.
+To make your AI coaches (Esi,Auntie Esi
+ & Ama) smart, you need one last thing.
 
 1.  **Get an NVIDIA API Key**:
     -   Go to [build.nvidia.com](https://build.nvidia.com/).
@@ -78,5 +79,17 @@ To make your AI coaches (Esi & Ama) smart, you need one last thing.
 
 ---
 
+## ⚡ How to Push Updates (The "Magic" Part)
+Once your app is on the cloud, you don't need to rebuild it if you just want to change things like text, colors, or how a screen works.
+
+1.  **Make Your Changes**: Edit the code in VS Code.
+2.  **Test Locally**: Use `npx expo start` to make sure it looks good.
+3.  **Push the Update**:
+    -   Type: `eas update --branch production --message "Fixed the color scheme"`
+4.  **Wait for the Magic**:
+    -   Next time anyone opens the app on their phone, it will **automatically download the new version**! No need for them to download a new file.
+
+---
+
 ## ✅ You're All Set!
-You have successfully deployed your very own financial app. If you get stuck, re-read the instructions or ask a developer friend for a "MoMo" worth of help! 🚀🇬🇭
+. If you get stuck, re-read the instructions or ask a developer friend for a "MoMo" worth of help! 🚀🇬🇭

@@ -20,6 +20,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { formatCurrency, formatDate, getGreeting } from '../../utils/formatters';
 import { SkeletonLoader } from '../../components/SkeletonLoader';
 import { useTheme } from '../../context/ThemeContext';
+import { 
+  registerForPushNotifications, 
+  scheduleMorningCheckin, 
+  scheduleNightCheckin 
+} from '../../services/notifications';
 
 const QUICK_CATEGORIES: QuickLogCategory[] = [
   { id: '1', name: 'Food', emoji: '🍚', color: '#FF9800', commonAmounts: [15, 20, 25, 30, 40, 50] },
@@ -78,6 +83,7 @@ export default function HomeScreen({ navigation }: any) {
   };
 
   useEffect(() => {
+    console.log('[CediWise] HomeScreen loaded - Version: 1.0.1 (With Exit Button)');
     loadData();
     setShowNotificationPrompt(true);
   }, [user?.id]);
@@ -90,21 +96,51 @@ export default function HomeScreen({ navigation }: any) {
     showToast('Dashboard updated!', 'success');
   };
 
+  const handleEnableNotifications = async () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const token = await registerForPushNotifications();
+    if (token && user) {
+      // Schedule basic reminders
+      await scheduleMorningCheckin(
+        user.name || 'Friend', 
+        dailyBudget, 
+        daysRemaining, 
+        monthRemaining, 
+        user.current_streak || 0, 
+        user.personality || 'coach_esi'
+      );
+      await scheduleNightCheckin(todaySpent, dailyBudget);
+      
+      showToast('Notifications enabled! 🔥', 'success');
+      setShowNotificationPrompt(false);
+    } else {
+      Alert.alert(
+        "Permissions Required", 
+        "Please enable notifications in your phone settings to get reminders.",
+        [{ text: "OK" }]
+      );
+    }
+  };
+
   const handleExit = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     Alert.alert(
-      "Exit App",
-      "Do you want to exit Cedi Wise?",
+      "Return to Expo",
+      "Do you want to leave Cedi Wise and return to the Expo Go home screen?",
       [
-        { text: "Cancel", style: "cancel" },
+        { text: "Stay here", style: "cancel" },
         { 
-          text: "Exit", 
+          text: "Go Home", 
           onPress: () => {
             if (Platform.OS === 'android') {
               BackHandler.exitApp();
             } else {
               // iOS doesn't allow programmatically closing apps
-              Alert.alert("iOS Info", "On iPhone, please swipe up to close the app or use the Expo Go dev menu to return to the project list.");
+              Alert.alert(
+                "Leaving on iPhone", 
+                "On iPhone, swipe down with three fingers (or long press with three fingers) to open the Expo Menu, then tap 'Go to Home'.",
+                [{ text: "OK" }]
+              );
             }
           }
         }
@@ -133,15 +169,22 @@ export default function HomeScreen({ navigation }: any) {
       )}
 
       {showNotificationPrompt && (
-        <View style={[styles.notifPrompt, { backgroundColor: colors.primaryLight, borderBottomColor: colors.border }]}>
+        <TouchableOpacity 
+          style={[styles.notifPrompt, { backgroundColor: colors.primaryLight, borderBottomColor: colors.border }]}
+          onPress={handleEnableNotifications}
+        >
           <View style={styles.notifPromptContent}>
             <Ionicons name="notifications" size={20} color={colors.primary} />
-            <Text style={[styles.notifPromptText, { color: colors.primary }]}>Enable reminders to keep your streak! 🔥</Text>
+            <Text style={[styles.notifPromptText, { color: colors.primary }]}>Tap here to enable reminders! 🔥</Text>
           </View>
-          <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowNotificationPrompt(false); }}>
+          <TouchableOpacity onPress={(e) => { 
+            e.stopPropagation();
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); 
+            setShowNotificationPrompt(false); 
+          }}>
             <Ionicons name="close" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
-        </View>
+        </TouchableOpacity>
       )}
 
       <ScrollView 
@@ -154,17 +197,9 @@ export default function HomeScreen({ navigation }: any) {
         
         {/* HEADER */}
         <View style={styles.header}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <TouchableOpacity 
-              style={[styles.exitBtn, { backgroundColor: colors.card, borderColor: colors.border }]} 
-              onPress={handleExit}
-            >
-              <Ionicons name="log-out-outline" size={20} color={colors.textSecondary} />
-            </TouchableOpacity>
-            <View>
-              <Text style={[styles.greeting, { color: colors.text }]}>{greeting}, {firstName}! 👋</Text>
-              <Text style={[styles.dateText, { color: colors.textSecondary }]}>{formatDate(new Date())}</Text>
-            </View>
+          <View>
+            <Text style={[styles.greeting, { color: colors.text }]}>{greeting}, {firstName}! 👋</Text>
+            <Text style={[styles.dateText, { color: colors.textSecondary }]}>{formatDate(new Date())}</Text>
           </View>
           <View style={styles.headerRight}>
             <TouchableOpacity 
@@ -325,13 +360,15 @@ const styles = StyleSheet.create({
   streakBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
   streakTxt: { fontWeight: '700', fontSize: 12 },
   exitBtn: { 
-    width: 40, 
-    height: 40, 
-    borderRadius: 20, 
+    width: 44, 
+    height: 44, 
+    borderRadius: 22, 
     alignItems: 'center', 
     justifyContent: 'center', 
-    marginRight: 12,
-    borderWidth: 1
+    marginRight: 16,
+    borderWidth: 2,
+    backgroundColor: '#FFEBEE',
+    borderColor: '#F44336'
   },
   heroCard: { borderRadius: 24, padding: 24, marginBottom: 24, shadowColor: '#000', shadowOffset: {width: 0, height: 8}, shadowOpacity: 0.2, shadowRadius: 10, elevation: 8 },
   heroLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 12, fontWeight: '700', letterSpacing: 1.2 },
