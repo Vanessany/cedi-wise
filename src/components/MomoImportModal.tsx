@@ -217,7 +217,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
   const checkClipboardForMomo = async () => {
     try {
       const clipText = await Clipboard.getStringAsync();
-      if (clipText && /ghs|momo|mobile money|transaction/i.test(clipText)) {
+      if (clipText && /ghs|gh₵|momo|mobile money|transaction|debit|credit|acct|payment/i.test(clipText)) {
         handleParseText(clipText);
       }
     } catch (e) {

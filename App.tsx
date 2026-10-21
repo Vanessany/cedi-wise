@@ -31,16 +31,10 @@ const linking = {
 };
 
 export default function App() {
-  const [isReady, setIsReady] = useState(false);
+  const [isReady, setIsReady] = useState(true);
 
   const { permissionGranted } = useNotifications();
   const { pendingBadges, showLevelUp, levelUpDetails, dismissBadgeCelebration, dismissLevelUp } = useGamificationStore();
-
-  useEffect(() => {
-    // Simulate loading/initialization
-    const timer = setTimeout(() => setIsReady(true), 1500);
-    return () => clearTimeout(timer);
-  }, []);
 
   const [navReady, setNavReady] = useState(false);
 

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../services/supabase';
 import { MonthlyBudget, WeeklyEnvelope } from '../types';
 import {
@@ -69,7 +70,16 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
   loading: false,
 
   initializeBudget: async (userId: string) => {
-    set({ loading: true });
+    // 1. Instant Cache Hydration (<5ms UI render)
+    try {
+      const cached = await AsyncStorage.getItem(`@cediwise_budget_${userId}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        set({ ...parsed, loading: false });
+      }
+    } catch {}
+
+    set({ loading: !get().monthlyBudget });
     try {
       const now = new Date();
       const monthKey = getMonthKey(now);
@@ -131,7 +141,7 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
       // Check for survival mode: remaining budget < GH₵5 × daysRemaining
       const survivalMode = monthRemaining < (5 * daysRemaining);
 
-      set({
+      const freshState = {
         monthlyBudget: budgetData as MonthlyBudget,
         weeklyEnvelopes: envelopes as WeeklyEnvelope[],
         dailyBudget,
@@ -143,7 +153,12 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
         currentWeek,
         budgetStatus: status,
         survivalMode,
-      });
+      };
+
+      set(freshState);
+
+      // Persist to local cache for instant next startup
+      AsyncStorage.setItem(`@cediwise_budget_${userId}`, JSON.stringify(freshState)).catch(() => {});
 
     } catch (e) {
       console.error('Failed to initialize budget', e);

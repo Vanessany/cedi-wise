@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { 
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, 
-  RefreshControl, BackHandler, Platform, Alert 
+  RefreshControl, BackHandler, Platform, Alert, AppState, Modal 
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import * as Clipboard from 'expo-clipboard';
+import { parseMomoSms } from '../../services/momoParser';
 import { useToast } from '../../context/ToastContext';
 import { useUserStore } from '../../store/userStore';
 import { useBudgetStore } from '../../store/budgetStore';
@@ -65,30 +67,66 @@ export default function HomeScreen({ navigation }: any) {
   const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<QuickLogCategory | null>(null);
   const [showMomoModal, setShowMomoModal] = useState(false);
+  const [showAutoGuide, setShowAutoGuide] = useState(false);
   
   const greeting = getGreeting();
   const firstName = user?.name ? user.name.split(' ')[0] : 'Friend';
   
   const remainingToday = dailyBudget - todaySpent;
   const percentUsed = dailyBudget > 0 ? (todaySpent / dailyBudget) * 100 : 0;
+
+  const lastProcessedClipRef = useRef<string>('');
+
+  const checkClipboardForAlert = async () => {
+    try {
+      const hasStr = await Clipboard.hasStringAsync();
+      if (!hasStr) return;
+      const text = await Clipboard.getStringAsync();
+      if (!text || text.trim() === lastProcessedClipRef.current) return;
+
+      const parsed = parseMomoSms(text);
+      if (parsed.success && parsed.amount > 0) {
+        lastProcessedClipRef.current = text.trim();
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setShowMomoModal(true);
+      }
+    } catch {
+      // ignore
+    }
+  };
   
   const loadData = async () => {
     if (user?.id) {
-      await Promise.all([
-        initializeBudget(user.id),
+      // 1. Budget loads first (hydrates in <5ms from local cache)
+      await initializeBudget(user.id);
+
+      // 2. Secondary background stores load without blocking UI
+      Promise.all([
         loadFund(user.id, user.monthly_allowance || 600),
         loadPortfolio(user.id),
         loadProgress(user.id),
         loadHistory(user.id),
         loadConnections(user.id),
-      ]);
+      ]).catch(() => {});
     }
   };
 
   useEffect(() => {
-    console.log('[CediWise] HomeScreen loaded - Version: 1.0.1 (With Exit Button)');
+    console.log('[CediWise] HomeScreen loaded - Version: 1.0.1 (Fast Cache)');
     loadData();
     setShowNotificationPrompt(true);
+
+    // Check clipboard on initial render
+    checkClipboardForAlert();
+
+    // Check whenever app returns to foreground (iOS Shortcuts / Android switch)
+    const subscription = AppState.addEventListener('change', (nextAppState) => {
+      if (nextAppState === 'active') {
+        checkClipboardForAlert();
+      }
+    });
+
+    return () => subscription.remove();
   }, [user?.id]);
 
   const onRefresh = async () => {
@@ -259,34 +297,49 @@ export default function HomeScreen({ navigation }: any) {
         </TouchableOpacity>
 
         {/* MOMO SMS QUICK IMPORT BAR */}
-        <TouchableOpacity 
-          style={[styles.momoQuickBar, { backgroundColor: isDark ? colors.card : '#FFF9C4', borderColor: '#FFD54F' }]} 
-          activeOpacity={0.85}
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            setShowMomoModal(true);
-          }}
-        >
-          <View style={styles.momoQuickBarLeft}>
-            <View style={styles.momoQuickIcon}>
-              <Ionicons name="flash" size={18} color="#000" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text style={[styles.momoQuickTitle, { color: isDark ? '#FFD54F' : '#F57F17' }]}>
-                  ✨ Paste MoMo Alert
-                </Text>
-                <View style={styles.momoNewPill}>
-                  <Text style={styles.momoNewPillText}>AUTO-LOG</Text>
-                </View>
+        <View style={{ marginBottom: 24 }}>
+          <TouchableOpacity 
+            style={[styles.momoQuickBar, { backgroundColor: isDark ? colors.card : '#FFF9C4', borderColor: '#FFD54F', marginBottom: 6 }]} 
+            activeOpacity={0.85}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              setShowMomoModal(true);
+            }}
+          >
+            <View style={styles.momoQuickBarLeft}>
+              <View style={styles.momoQuickIcon}>
+                <Ionicons name="flash" size={18} color="#000" />
               </View>
-              <Text style={[styles.momoQuickSub, { color: colors.textSecondary }]}>
-                Auto-reads amount, shop, balance & fees
-              </Text>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={[styles.momoQuickTitle, { color: isDark ? '#FFD54F' : '#F57F17' }]}>
+                    ✨ Paste MoMo / Bank Alert
+                  </Text>
+                  <View style={styles.momoNewPill}>
+                    <Text style={styles.momoNewPillText}>AUTO-LOG</Text>
+                  </View>
+                </View>
+                <Text style={[styles.momoQuickSub, { color: colors.textSecondary }]}>
+                  Auto-reads amount, shop, balance & fees
+                </Text>
+              </View>
             </View>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={isDark ? '#FFD54F' : '#F57F17'} />
-        </TouchableOpacity>
+            <Ionicons name="chevron-forward" size={18} color={isDark ? '#FFD54F' : '#F57F17'} />
+          </TouchableOpacity>
+
+          <TouchableOpacity 
+            style={[styles.autoSetupPill, { backgroundColor: isDark ? colors.card : '#E3F2FD' }]}
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setShowAutoGuide(true);
+            }}
+          >
+            <Ionicons name="sparkles" size={13} color="#1E88E5" />
+            <Text style={[styles.autoSetupPillText, { color: isDark ? '#90CAF9' : '#1565C0' }]}>
+              Want zero effort? Setup 1-Sec Auto-Log (iOS & Android) ⚙️
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         {/* QUICK LOG GRID */}
         <View style={styles.section}>
@@ -390,6 +443,75 @@ export default function HomeScreen({ navigation }: any) {
         onClose={() => setShowMomoModal(false)}
         navigation={navigation}
       />
+
+      {/* HANDS-FREE AUTO-LOG SETUP MODAL */}
+      <Modal visible={showAutoGuide} animationType="slide" transparent={true} onRequestClose={() => setShowAutoGuide(false)}>
+        <View style={styles.guideOverlay}>
+          <View style={[styles.guideCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.guideHeader}>
+              <View>
+                <Text style={[styles.guideTitle, { color: colors.text }]}>⚡ 1-Sec Auto-Log</Text>
+                <Text style={[styles.guideSub, { color: colors.textSecondary }]}>Zero effort. Log expenses without opening the app first.</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowAutoGuide(false)} style={styles.guideClose}>
+                <Ionicons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+              {/* iOS Shortcuts Card */}
+              <View style={[styles.guideSection, { backgroundColor: isDark ? '#102A43' : '#F0F8FF', borderColor: '#4A90E2' }]}>
+                <View style={styles.guideBadgeRow}>
+                  <Text style={styles.guidePlatformEmoji}>🍏</Text>
+                  <Text style={[styles.guidePlatformTitle, { color: isDark ? '#90CAF9' : '#0D47A1' }]}>
+                    iPhone Setup (60 seconds)
+                  </Text>
+                </View>
+                <Text style={[styles.guideStep, { color: colors.text }]}>1. Open the built-in <Text style={{ fontWeight: 'bold' }}>Shortcuts</Text> app on your iPhone.</Text>
+                <Text style={[styles.guideStep, { color: colors.text }]}>2. Tap <Text style={{ fontWeight: 'bold' }}>Automation</Text> at the bottom $\rightarrow$ Tap <Text style={{ fontWeight: 'bold' }}>New Automation</Text>.</Text>
+                <Text style={[styles.guideStep, { color: colors.text }]}>3. Scroll down and choose <Text style={{ fontWeight: 'bold' }}>Message</Text>.</Text>
+                <Text style={[styles.guideStep, { color: colors.text }]}>4. Set Message Contains: <Text style={styles.codePill}>Payment for</Text> or <Text style={styles.codePill}>Current Balance</Text>.</Text>
+                <Text style={[styles.guideStep, { color: colors.text }]}>5. Sender: Select your MTN MoMo / Bank contact.</Text>
+                <Text style={[styles.guideStep, { color: colors.text }]}>6. Choose <Text style={{ fontWeight: 'bold', color: '#2E7D32' }}>Run Immediately</Text> (no confirmation popups!).</Text>
+                <Text style={[styles.guideStep, { color: colors.text }]}>7. Add two simple actions:</Text>
+                <View style={[styles.guideActionBox, { backgroundColor: isDark ? '#0A192F' : '#E1F0FF' }]}>
+                  <Text style={[styles.guideActionText, { color: isDark ? '#E0E0E0' : '#0D47A1' }]}>• Action 1: "Copy [Shortcut Input] to Clipboard"</Text>
+                  <Text style={[styles.guideActionText, { color: isDark ? '#E0E0E0' : '#0D47A1' }]}>• Action 2: "Open URL: cediwise://home"</Text>
+                </View>
+                <Text style={[styles.guideResult, { color: isDark ? '#A5D6A7' : '#1B5E20' }]}>
+                  🎉 Whenever you pay via MoMo, your phone automatically copies the alert & opens Cedi Wise with numbers already filled in!
+                </Text>
+              </View>
+
+              {/* Android Card */}
+              <View style={[styles.guideSection, { backgroundColor: isDark ? '#0F2C1A' : '#F1F8E9', borderColor: '#4CAF50', marginTop: 14 }]}>
+                <View style={styles.guideBadgeRow}>
+                  <Text style={styles.guidePlatformEmoji}>🤖</Text>
+                  <Text style={[styles.guidePlatformTitle, { color: isDark ? '#A5D6A7' : '#1B5E20' }]}>
+                    Android Setup (2 Methods)
+                  </Text>
+                </View>
+                <Text style={[styles.guideStep, { color: colors.text }]}>
+                  <Text style={{ fontWeight: 'bold' }}>Option A (1-Tap Copy):</Text> When you receive any MoMo/Bank SMS, tap "Copy" on your phone's notification banner. Simply switch to Cedi Wise—the card auto-detects it and pops up!
+                </Text>
+                <Text style={[styles.guideStep, { color: colors.text, marginTop: 8 }]}>
+                  <Text style={{ fontWeight: 'bold' }}>Option B (100% Hands-Free):</Text> Install free <Text style={{ fontWeight: 'bold' }}>MacroDroid</Text> $\rightarrow$ Trigger: SMS received containing "Balance" $\rightarrow$ Action: Open URL <Text style={styles.codePill}>cediwise://home</Text>.
+                </Text>
+                <Text style={[styles.guideResult, { color: isDark ? '#A5D6A7' : '#1B5E20' }]}>
+                  💡 In our standalone APK build, native background SMS detection is activated automatically!
+                </Text>
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity 
+              style={styles.guideDoneBtn} 
+              onPress={() => setShowAutoGuide(false)}
+            >
+              <Text style={styles.guideDoneBtnText}>Got it, let's go! 🚀</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -490,5 +612,101 @@ const styles = StyleSheet.create({
   momoQuickSub: {
     fontSize: 12,
     marginTop: 2,
+  },
+  autoSetupPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  autoSetupPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  guideOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    justifyContent: 'flex-end',
+  },
+  guideCard: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    borderWidth: 1,
+    maxHeight: '85%',
+  },
+  guideHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 16,
+  },
+  guideTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+  },
+  guideSub: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  guideClose: {
+    padding: 4,
+  },
+  guideSection: {
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1.5,
+  },
+  guideBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  guidePlatformEmoji: {
+    fontSize: 20,
+  },
+  guidePlatformTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  guideStep: {
+    fontSize: 13,
+    lineHeight: 20,
+    marginBottom: 6,
+  },
+  codePill: {
+    fontWeight: '800',
+    color: '#D81B60',
+  },
+  guideActionBox: {
+    padding: 10,
+    borderRadius: 10,
+    marginVertical: 6,
+  },
+  guideActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  guideResult: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 8,
+  },
+  guideDoneBtn: {
+    backgroundColor: '#2D8A4E',
+    borderRadius: 16,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  guideDoneBtnText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: '800',
   },
 });
