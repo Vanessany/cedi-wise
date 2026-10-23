@@ -60,7 +60,9 @@
       }
     },
     "updates": {
-      "url": "https://u.expo.dev/8536134e-1329-4d8f-8c8e-3778863ea959"
+      "url": "https://u.expo.dev/8536134e-1329-4d8f-8c8e-3778863ea959",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

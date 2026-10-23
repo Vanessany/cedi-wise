@@ -2,22 +2,24 @@ import { supabase } from '../services/supabase';
 import { useBudgetStore } from '../store/budgetStore';
 import { useExpenseStore } from '../store/expenseStore';
 import { useUserStore } from '../store/userStore';
+import { useEmergencyStore } from '../store/emergencyStore';
+import { useDebtStore } from '../store/debtStore';
 import { ChatMessage } from '../components/ChatBubble';
 
 const OFFLINE_TIPS = [
-  "💡 Cook at home today — save ₵15-20!",
-  "💡 Take trotro instead of Bolt — save ₵10-25!",
-  "💡 Check your data balance before buying more",
-  "💡 Drink water instead of buying minerals — free! 😄",
-  "💡 Before spending: 'Do I NEED this or WANT this?'",
-  "💡 Every pesewa counts, keep pushing!",
-  "💡 Remember why you started budgeting. Stay strong!",
-  "💡 ₵5 saved daily is ₵150 at the end of the month!"
+  "💡 Campus Business Tip: Never eat your seed capital! Always separate your cost from your profit before buying anything on campus.",
+  "💡 Investment Tip: You can buy MTN Ghana shares on the Ghana Stock Exchange (GSE) through licensed brokers like IC Securities (*422*400#) and get cash dividends sent directly to your MoMo!",
+  "💡 Wealth Tip: Apps like Bamboo in Ghana allow students to invest in global US stocks like Apple or S&P 500 with a $10 minimum deposit (~GH₵150).",
+  "💡 Tough Love Reminder: Overspending three days in a row is how we run dry by the 15th. Let's protect your wallet today so you don't need emergency loans.",
+  "💡 Goal Savings: If you're saving for a new phone or sneakers, save a small fixed amount every Friday right after allowance hits!",
+  "💡 Debt Safety: If you took a quick micro-loan (like XTRACASH), prioritize clearing it first so interest doesn't eat into your food money.",
+  "💡 Food Survival: Cooking rice and stew in the hostel saves you ₵15-25 every single day compared to buying takeout at night!"
 ];
 
 export interface UserContext {
   name: string;
   personality: string;
+  customAdvisorName?: string;
   dailyBudget: number;
   dailyRemaining: number;
   monthRemaining: number;
@@ -33,113 +35,290 @@ export function buildUserContext(): UserContext {
   const { user } = useUserStore.getState();
   const { dailyBudget, todaySpent, monthRemaining, daysRemaining } = useBudgetStore.getState();
   const { todayExpenses } = useExpenseStore.getState();
+  const { balance } = useEmergencyStore.getState();
+  const { debts } = useDebtStore.getState();
+
+  const totalDebt = (debts || []).reduce((acc, d) => acc + (d.amount || 0), 0);
 
   return {
-    name: user?.name || 'Friend',
+    name: user?.name ? user.name.split(' ')[0] : 'Friend',
     personality: user?.personality || 'coach_esi',
+    customAdvisorName: user?.custom_advisor_name,
     dailyBudget,
     dailyRemaining: dailyBudget - todaySpent,
     monthRemaining,
     daysRemaining,
-    emergencyFund: 0, // Mock for now until full savings store
-    totalDebt: 0, // Mock for now until debt store
+    emergencyFund: balance || 0,
+    totalDebt,
     streak: user?.current_streak || 0,
-    level: 1, // Mock
+    level: user?.current_level || 1,
     recentExpenses: todayExpenses.slice(0, 5).map(e => ({ amount: e.amount, cat: e.category, desc: e.description }))
   };
+}
+
+import { buildSystemPrompt } from './aiPrompt';
+import { getOfflineSmartAdvice } from './offlineBrain';
+import { getRealtimeFinancialContext } from './realtimeDataService';
+
+const NVIDIA_API_KEY = process.env.EXPO_PUBLIC_NVIDIA_API_KEY || process.env.NVIDIA_API_KEY || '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';
+
+// Model Registry: High-Intelligence Instruct Models (Zero Thinking-Out-Loud)
+const MODELS = {
+  CHAT_FAST: 'minimaxai/minimax-m3.1-flash',           // 2.0s fast, authentic Ghanaian mentor
+  DEEP_STRATEGY: 'meta/llama-3.3-70b-instruct',       // 70B flagship instruct (Claude/ChatGPT level, never rambles out loud)
+  BACKUP_FAST: 'meta/llama-3.1-8b-instruct',          // High-speed fallback
+  VISION_OCR: 'meta/llama-3.2-11b-vision-instruct',   // Multimodal eyes for receipts & slips
+};
+
+function selectModelForIntent(intent: string): { primary: string; fallback: string; maxTokens: number; isNemo: boolean } {
+  // Deep strategic, business, and wealth planning: 70B Instruct
+  if (
+    intent === 'campus_business' ||
+    intent === 'investment_advice' ||
+    intent === 'wealth_plan' ||
+    intent === 'expense_analysis' ||
+    intent === 'health_check' ||
+    intent === 'goal_savings' ||
+    intent === 'emergency_advice' ||
+    intent === 'debt_rescue'
+  ) {
+    return { primary: MODELS.DEEP_STRATEGY, fallback: MODELS.CHAT_FAST, maxTokens: 1000, isNemo: false };
+  }
+  // Conversational Guidance & Tough Love: Fast Ghanaian Mentor
+  return { primary: MODELS.CHAT_FAST, fallback: MODELS.DEEP_STRATEGY, maxTokens: 600, isNemo: false };
+}
+
+function cleanAIResponse(raw: string): string {
+  if (!raw) return '';
+  // 1. Strip standard <think>...</think> tags completely
+  let cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+
+  // 2. Comprehensive scrubber for internal monologues and reasoning chatter
+  const monologueTriggers = [
+    /^the user/i,
+    /^let me think/i,
+    /^let me recall/i,
+    /^let me be/i,
+    /^i should/i,
+    /^i need to/i,
+    /^i don't have/i,
+    /^i can't browse/i,
+    /^i will structure/i,
+    /^i'll structure/i,
+    /^here's a thinking/i,
+    /^thinking process/i,
+    /^actually, i recall/i,
+    /^also note:/i,
+    /^but wait/i,
+    /^\d+\.\s+(analyze|identify|brainstorm|drafting)/i
+  ];
+
+  const paragraphs = cleaned.split(/\n\s*\n/);
+  const spoken = paragraphs.filter(p => {
+    const trimmed = p.trim();
+    if (!trimmed) return false;
+    return !monologueTriggers.some(rgx => rgx.test(trimmed));
+  });
+
+  if (spoken.length > 0) {
+    cleaned = spoken.join('\n\n').trim();
+  }
+
+  return cleaned;
+}
+
+async function callNvidiaAPI(
+  model: string, 
+  messages: any[], 
+  maxTokens = 450, 
+  timeoutMs = 18000,
+  isNemo = false
+): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${NVIDIA_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.2,
+        max_tokens: maxTokens,
+      }),
+      signal: controller.signal,
+    });
+
+    clearTimeout(timer);
+
+    if (!response.ok) {
+      console.warn(`[aiService] ${model} returned HTTP ${response.status}`);
+      return null;
+    }
+
+    const data = await response.json();
+    const choice = data.choices?.[0];
+    const content = choice?.message?.content?.trim();
+    const reasoning = choice?.message?.reasoning_content?.trim();
+
+    // Clean and validate: The user ONLY sees finished advice, never internal reasoning
+    if (content) {
+      const cleaned = cleanAIResponse(content);
+      if (cleaned && cleaned.length > 10) {
+        return cleaned;
+      }
+    }
+
+    // Fallback: If output was inside reasoning, extract only the spoken advice
+    if (reasoning) {
+      const cleanSpoken = cleanAIResponse(reasoning);
+      if (cleanSpoken && cleanSpoken.length > 10) {
+        return cleanSpoken;
+      }
+    }
+
+    if (choice?.text) {
+      const cleanedText = cleanAIResponse(choice.text);
+      if (cleanedText && cleanedText.length > 10) {
+        return cleanedText;
+      }
+    }
+
+    return null;
+  } catch (err: any) {
+    clearTimeout(timer);
+    console.warn(`[aiService] ${model} request failed:`, err?.message || err);
+    return null;
+  }
 }
 
 export async function callAI(params: {
   messages: ChatMessage[],
   intent: string,
-  userContext: UserContext
+  userContext: UserContext,
+  imageBase64?: string
 }): Promise<{ reply: string, error?: string }> {
+  const lastUserMsg = params.messages[params.messages.length - 1]?.content || '';
+
   try {
-    const { data, error } = await supabase.functions.invoke('ai-chat', {
-      body: {
-        messages: params.messages.map(m => ({ role: m.role, content: m.content })),
-        userContext: params.userContext,
-        intent: params.intent,
-        imageBase64: (params as any).imageBase64
-      }
-    });
-
-    if (error) {
-      console.warn('Supabase function invocation error (silenced):', error.message);
-      return { reply: getOfflineTip(), error: "Connectivity issue. Using offline tips." };
+    let liveContext = '';
+    try {
+      liveContext = await getRealtimeFinancialContext(lastUserMsg);
+    } catch {
+      // non-blocking
     }
 
-    if (data?.error) {
-      return { reply: getOfflineTip(), error: data.error };
+    let systemPrompt = buildSystemPrompt(params.userContext, params.intent);
+    if (liveContext) {
+      systemPrompt += `\n\nREAL-TIME LIVE DATA (Verified Today):\n${liveContext}\nReference these real-time facts in your answer.`;
     }
-
-    return { reply: data.reply || getOfflineTip() };
     
-  } catch (err: any) {
-    console.error('Call AI failed completely:', err);
-    let errorMsg = "Could not connect to AI. Showing an offline tip instead!";
-    if (err?.message?.includes('Network request failed')) {
-      errorMsg = "Network connection lost. Check your internet and try again.";
+    const formattedMessages: any[] = [
+      { role: 'system', content: systemPrompt }
+    ];
+
+    for (const m of params.messages) {
+      if (m.role === 'user' || m.role === 'assistant') {
+        formattedMessages.push({ role: m.role, content: m.content });
+      }
     }
-    return { 
-      reply: getOfflineTip(), 
-      error: errorMsg
-    };
+
+    if (params.imageBase64) {
+      formattedMessages.push({
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Extract investment data from this image.' },
+          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${params.imageBase64}` } }
+        ]
+      });
+    }
+
+    // 1. Pick the best model for this specific role
+    const { primary, fallback, maxTokens, isNemo } = selectModelForIntent(params.intent);
+
+    // 2. Try primary model with 1200 tokens for Nemo
+    let reply = await callNvidiaAPI(primary, formattedMessages, maxTokens, isNemo ? 20000 : 10000, isNemo);
+
+    // 3. Failover to backup model if primary fails
+    if (!reply) {
+      console.log(`[aiService] Primary ${primary} failed, switching to backup ${fallback}...`);
+      reply = await callNvidiaAPI(fallback, formattedMessages, 450, 10000, false);
+    }
+
+    // 4. If online AI succeeds, return it!
+    if (reply && reply.length > 10) {
+      return { reply };
+    }
+
+    // 5. Offline Fallback: If network is down or models timed out, activate Offline Smart Brain
+    const offlineReply = getOfflineSmartAdvice(params.userContext, params.intent, lastUserMsg);
+    return { reply: offlineReply };
+
+  } catch (err: any) {
+    console.error('Call AI completely caught error, using offline smart brain:', err);
+    const offlineReply = getOfflineSmartAdvice(params.userContext, params.intent, lastUserMsg);
+    return { reply: offlineReply };
   }
 }
 
 export async function extractInvestmentFromImage(base64: string): Promise<{ data?: any, error?: string }> {
   try {
     const userContext = buildUserContext();
-    const { data, error } = await supabase.functions.invoke('ai-chat', {
-      body: {
-        intent: 'extract_investment',
-        userContext,
-        imageBase64: base64,
-        messages: [] // Not needed for OCR standalone
-      }
+    const systemPrompt = buildSystemPrompt(userContext, 'extract_investment');
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18000);
+
+    const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${NVIDIA_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: MODELS.VISION_OCR,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Extract the investment receipt details from this image into strict JSON.' },
+              { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64}` } }
+            ]
+          }
+        ],
+        temperature: 0.1,
+        max_tokens: 500,
+      }),
+      signal: controller.signal,
     });
 
-    if (error) {
-       console.warn('OCR Invocation error (silenced):', error.message);
-       return { error: "Scanning unavailable. Please try manual entry." };
-    }
-    if (data?.error) return { error: `${data.error} ${data.details || ''}` };
+    clearTimeout(timer);
 
-    // The AI returns a JSON string as the 'reply' or parsed in 'data.reply'
-    // Let's attempt to parse it if it's a string
-    let result = data.reply;
-    if (typeof result === 'string') {
-      try {
-        // Find JSON block more aggressively (from first { to last })
-        const startIdx = result.indexOf('{');
-        const endIdx = result.lastIndexOf('}');
-        
-        if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-          const jsonStr = result.substring(startIdx, endIdx + 1);
-          result = JSON.parse(jsonStr);
-        } else {
-          result = JSON.parse(result);
-        }
-      } catch (e) {
-        console.error('Failed to parse AI OCR JSON:', e, result);
-        return { error: `AI returned invalid data format: ${result.substring(0, 50)}...` };
-      }
+    if (!response.ok) {
+      const errText = await response.text();
+      return { error: `Scanner error (${response.status}): ${errText.substring(0, 80)}` };
     }
 
-    return { data: result };
+    const data = await response.json();
+    let result = data.choices?.[0]?.message?.content?.trim();
+    if (!result) return { error: 'No data detected in image.' };
+
+    const startIdx = result.indexOf('{');
+    const endIdx = result.lastIndexOf('}');
+    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+      const jsonStr = result.substring(startIdx, endIdx + 1);
+      return { data: JSON.parse(jsonStr) };
+    } else {
+      return { data: JSON.parse(result) };
+    }
 
   } catch (err: any) {
     console.error('OCR Extraction failed:', err);
-    let errorMsg = "Failed to scan image. Please check your connection.";
-    if (err?.message?.includes('Network request failed')) {
-      errorMsg = "Network error. Please ensure you are online to scan receipts.";
-    }
-    return { error: errorMsg };
+    return { error: 'Failed to scan image. Please try manual entry.' };
   }
-}
-
-function getOfflineTip() {
-  const idx = Math.floor(Math.random() * OFFLINE_TIPS.length);
-  return OFFLINE_TIPS[idx];
 }

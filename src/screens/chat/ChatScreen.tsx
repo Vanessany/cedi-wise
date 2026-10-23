@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -11,11 +11,13 @@ import ChatBubble from '../../components/ChatBubble';
 import TypingIndicator from '../../components/TypingIndicator';
 
 const QUICK_ACTIONS = [
-  { id: '1', text: '📊 How am I doing?', intent: 'expense_analysis' },
-  { id: '2', text: '🍳 Meal ideas under ₵15', intent: 'meal_suggestion' },
-  { id: '3', text: '💪 Motivate me', intent: 'chat' },
-  { id: '4', text: '📈 Investment advice', intent: 'investment_advice' },
-  { id: '5', text: '🛡️ Peer pressure help', intent: 'pressure_script' }
+  { id: '1', text: '💼 Start a campus business', intent: 'campus_business' },
+  { id: '2', text: '📈 Explain MTN shares & T-Bills', intent: 'investment_advice' },
+  { id: '3', text: '🎯 Save for a new phone', intent: 'goal_savings' },
+  { id: '4', text: '📊 How did my spending go this week?', intent: 'expense_analysis' },
+  { id: '5', text: '🍳 Meal ideas under ₵15', intent: 'meal_suggestion' },
+  { id: '6', text: '🛡️ Peer pressure help', intent: 'pressure_script' },
+  { id: '7', text: '💪 Motivate me', intent: 'chat' },
 ];
 
 export default function ChatScreen() {
@@ -26,15 +28,20 @@ export default function ChatScreen() {
   
   const [inputText, setInputText] = useState('');
   const [showPersonalityDrop, setShowPersonalityDrop] = useState(false);
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [customNameInput, setCustomNameInput] = useState(user?.custom_advisor_name || '');
   const flatListRef = useRef<FlatList>(null);
 
+  const customDisplayName = user?.custom_advisor_name ? `${user.custom_advisor_name} (Mentor)` : 'My Custom Mentor';
+
   const personalityList = [
-    { id: 'ama', name: 'Ama (Bestie)', emoji: '💅🏾' },
+    { id: 'coach_esi', name: 'Coach Esi (Teacher)', emoji: '🧑🏾‍🏫' },
     { id: 'auntie_akosua', name: 'Auntie Akosua (Strict)', emoji: '🧓🏾' },
-    { id: 'coach_esi', name: 'Coach Esi (Teacher)', emoji: '🧑🏾‍🏫' }
+    { id: 'ama', name: 'Ama (Bestie)', emoji: '💅🏾' },
+    { id: 'custom', name: customDisplayName, emoji: '🌟' }
   ];
 
-  const currentP = personalityList.find(p => p.id === user?.personality) || personalityList[2];
+  const currentP = personalityList.find(p => p.id === user?.personality) || personalityList[0];
 
   const handleSend = async (text: string, intent: string = 'chat') => {
     if (!text.trim() || !user) return;
@@ -44,9 +51,24 @@ export default function ChatScreen() {
   };
 
   const handleSwitch = (id: string) => {
+    if (id === 'custom' && !user?.custom_advisor_name) {
+      setShowCustomModal(true);
+      setShowPersonalityDrop(false);
+      return;
+    }
     updateUserField('personality', id);
     setShowPersonalityDrop(false);
     clearChat(); // clear chat when switching persona for clean UX
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const handleSaveCustomName = () => {
+    const trimmed = customNameInput.trim();
+    if (!trimmed) return;
+    updateUserField('custom_advisor_name', trimmed);
+    updateUserField('personality', 'custom');
+    setShowCustomModal(false);
+    clearChat();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
@@ -158,6 +180,47 @@ export default function ChatScreen() {
         </View>
       </KeyboardAvoidingView>
 
+      {/* CUSTOM ADVISOR NAME MODAL */}
+      <Modal
+        visible={showCustomModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowCustomModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={styles.modalEmoji}>🌟</Text>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Name Your Custom Advisor</Text>
+            <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
+              Give your personal financial mentor a name (e.g. Uncle Yaw, Nana, Coach Dave).
+            </Text>
+            <TextInput
+              style={[styles.modalInput, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
+              placeholder="e.g. Uncle Yaw"
+              placeholderTextColor={colors.textTertiary}
+              value={customNameInput}
+              onChangeText={setCustomNameInput}
+              maxLength={25}
+              autoFocus
+            />
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                style={[styles.modalCancelBtn, { borderColor: colors.border }]}
+                onPress={() => setShowCustomModal(false)}
+              >
+                <Text style={[styles.modalCancelTxt, { color: colors.textSecondary }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalSaveBtn, { backgroundColor: colors.primary }]}
+                onPress={handleSaveCustomName}
+              >
+                <Text style={styles.modalSaveTxt}>Save & Chat ✓</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 }
@@ -195,4 +258,38 @@ const styles = StyleSheet.create({
   input: { flex: 1, borderRadius: 20, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 15, maxHeight: 100, borderWidth: 1 },
   sendBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   sendBtnDisabled: { opacity: 0.5 },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  modalEmoji: { fontSize: 36, marginBottom: 8 },
+  modalTitle: { fontSize: 18, fontWeight: '800', textAlign: 'center', marginBottom: 6 },
+  modalSub: { fontSize: 13, textAlign: 'center', lineHeight: 18, marginBottom: 16 },
+  modalInput: {
+    width: '100%',
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 20,
+  },
+  modalBtnRow: { flexDirection: 'row', gap: 12, width: '100%' },
+  modalCancelBtn: { flex: 1, paddingVertical: 12, borderRadius: 14, borderWidth: 1, alignItems: 'center' },
+  modalCancelTxt: { fontSize: 14, fontWeight: '600' },
+  modalSaveBtn: { flex: 1.5, paddingVertical: 12, borderRadius: 14, alignItems: 'center' },
+  modalSaveTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
 });

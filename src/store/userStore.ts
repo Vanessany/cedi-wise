@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AIPersonality } from '../types';
 
 const ONBOARDING_KEY = '@cedi_wise_onboarding_complete';
 
@@ -15,7 +16,8 @@ export interface User {
   allowance_day: number;
   tithes: boolean;
   tithe_percentage: number;
-  personality: 'ama' | 'auntie_akosua' | 'coach_esi';
+  personality: AIPersonality;
+  custom_advisor_name?: string;
   guilt_check_threshold: number;
   current_xp: number;
   current_level: number;

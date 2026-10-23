@@ -224,41 +224,33 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
   let vendor = '';
   let amount = 0;
 
-  // Shape 1: "Payment for GHS 45.00 to KFC completed..."
-  const matchPaymentFor = trimmed.match(/Payment for\s+GHS\s*([\d,.]+)\s+to\s+(.+?)(?:\s*\.+\s*Current Balance|\s+has been|\.|$)/i);
-  // Shape 2: "Payment made for GHS 50.00 to Papa's Pizza..."
-  const matchPaymentMade = trimmed.match(/Payment made for\s+GHS\s*([\d,.]+)\s+to\s+(.+?)(?:\s+Current Balance|\.|$)/i);
-  // Shape 3: "Your payment of GHS 10.00 to MTN Airtime has been completed..."
+  // Shape 1: Payment: "Payment for GHS 45.00 to KFC", "Payment of GHS 50 to Papa's", "Payment made for GHS 20 to ..."
+  const matchPayment = trimmed.match(/(?:Payment for|Payment of|Payment made for|Your payment of|You have Paid)\s+GHS\s*([\d,.]+)\s+to\s+(.+?)(?:\s*\.+\s*Current Balance|\s+has been|\s+on your|\.|$)/i);
+  // Shape 2: Transfer: "You have transferred GHS 20.00 to Kwame", "Transfer of GHS 50 to Kwame"
+  const matchTransfer = trimmed.match(/(?:You have transferred|Transfer of)\s+GHS\s*([\d,.]+)\s+to\s+(.+?)(?:\s+from your|\s+has been|\.|$)/i);
+  // Shape 3: Cash Out: "Cash Out made for GHS 100.00 to Agent", "Cash out of GHS 50 to ..."
+  const matchCashOut = trimmed.match(/Cash Out (?:made for|of)\s+GHS\s*([\d,.]+)\s+to\s+([^.]+)/i);
+  // Shape 4: Bill / Airtime: "Your payment of GHS 10.00 to MTN Airtime"
   const matchBillAirtime = trimmed.match(/Your payment of\s+GHS\s*([\d,.]+)\s+to\s+(.+?)\s+has been completed/i);
-  // Shape 4: "Cash Out made for GHS 100.00 to Agent Name..."
-  const matchCashOut = trimmed.match(/Cash Out made for\s+GHS\s*([\d,.]+)\s+to\s+([^.]+)/i);
-  // Shape 5: "You have transferred GHS 20.00 to Kwame Mensah..."
-  const matchTransfer = trimmed.match(/You have transferred\s+GHS\s*([\d,.]+)\s+to\s+(.+?)\s+from your mobile money/i);
-  // Shape 6: "You have Paid GHS 15.00 to Starbites..."
-  const matchPaid = trimmed.match(/You have Paid\s+GHS\s*([\d,.]+)\s+to\s+(.+?)\s+on your mobile money/i);
-  // Shape 7 (Income): "Payment received for GHS 150.00 from Mummy..."
-  const matchReceived = trimmed.match(/Payment received for\s+GHS\s*([\d,.]+)\s+from\s+(.+?)(?:\s+Current Balance|\.|$)/i);
-  // Shape 8 (Income): "Cash In received for GHS 200.00 from Agent..."
-  const matchCashIn = trimmed.match(/Cash In received for\s+GHS\s*([\d,.]+)\s+from\s+(.+?)(?:\s*\.+\s*Current Balance|\.|$)/i);
-  // Shape 9 (Loan Repayment): "Repayment of 0.24 GHS initiated by XTRACASH for loan id..."
+  // Shape 5: Received: "Payment received for GHS 150.00 from Mummy", "Received GHS 200 from ..."
+  const matchReceived = trimmed.match(/(?:Payment received for|Transfer received for|Received)\s+GHS\s*([\d,.]+)\s+from\s+(.+?)(?:\s+Current Balance|\.|$)/i);
+  // Shape 6: Cash In: "Cash In received for GHS 200.00 from Agent"
+  const matchCashIn = trimmed.match(/Cash In (?:received for)?\s+GHS\s*([\d,.]+)\s+from\s+(.+?)(?:\s*\.+\s*Current Balance|\.|$)/i);
+  // Shape 7: Loan Repayment: "Repayment of 0.24 GHS initiated by XTRACASH"
   const matchLoanRepay = trimmed.match(/Repayment of\s+([\d,.]+)\s*GHS\s+initiated by\s+(.+?)\s+for/i);
-  // Shape 10 (Reversed currency received): "You have received 700.00 GHS from XTRACASH..."
+  // Shape 8: Reversed received: "You have received 700.00 GHS from XTRACASH"
   const matchReceivedReversed = trimmed.match(/You have received\s+([\d,.]+)\s*GHS\s+from\s+(.+?)(?:\s*\.|\s+on your|\.|$)/i);
-  // Shape 11 (Bank Debit): "Debit Alert: GHS 50.00" / "Dr: GHS 50.00" / "debited with GHS 50.00"
+  // Shape 9: Bank Debit: "Debit Alert: GHS 50.00" / "Dr: GHS 50.00" / "debited with GHS 50.00"
   const matchBankDebit = trimmed.match(/(?:Debit Alert|Debit:|debited with|debit of|dr:)\s*(?:GHS\s*|GH₵\s*)?([\d,.]+)/i);
-  // Shape 12 (Bank Credit): "Credit Alert: GHS 200.00" / "Cr: GHS 200.00" / "credited with GHS 200.00"
+  // Shape 10: Bank Credit: "Credit Alert: GHS 200.00" / "Cr: GHS 200.00" / "credited with GHS 200.00"
   const matchBankCredit = trimmed.match(/(?:Credit Alert|Credit:|credited with|credit of|cr:)\s*(?:GHS\s*|GH₵\s*)?([\d,.]+)/i);
   const matchBankNarration = trimmed.match(/(?:desc|narration|details|memo|at|to)\s*:\s*([^.\n]+)/i);
   const matchBankSender = trimmed.match(/(?:from|sender|details)\s*:\s*([^.\n]+)/i);
 
-  if (matchPaymentFor) {
+  if (matchPayment) {
     type = 'expense';
-    amount = cleanAmount(matchPaymentFor[1]);
-    vendor = cleanVendor(matchPaymentFor[2]);
-  } else if (matchPaymentMade) {
-    type = 'expense';
-    amount = cleanAmount(matchPaymentMade[1]);
-    vendor = cleanVendor(matchPaymentMade[2]);
+    amount = cleanAmount(matchPayment[1]);
+    vendor = cleanVendor(matchPayment[2]);
   } else if (matchBillAirtime) {
     type = 'expense';
     amount = cleanAmount(matchBillAirtime[1]);
@@ -271,10 +263,6 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
     type = 'expense';
     amount = cleanAmount(matchTransfer[1]);
     vendor = cleanVendor(matchTransfer[2]);
-  } else if (matchPaid) {
-    type = 'expense';
-    amount = cleanAmount(matchPaid[1]);
-    vendor = cleanVendor(matchPaid[2]);
   } else if (matchReceived) {
     type = 'income';
     amount = cleanAmount(matchReceived[1]);
@@ -300,12 +288,22 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
     amount = cleanAmount(matchBankCredit[1]);
     vendor = matchBankSender ? cleanVendor(matchBankSender[1]) : 'Bank Deposit';
   } else {
-    // Fallback: general regex scan for any GHS amount
+    // Robust Fallback: general regex scan for any GHS amount
     const genericAmountMatch = trimmed.match(AMOUNT_REGEX);
     if (genericAmountMatch) {
       amount = cleanAmount(genericAmountMatch[1]);
-      vendor = 'MoMo Payment';
       type = /received|cash in|from|credit/i.test(trimmed) ? 'income' : 'expense';
+      
+      const toMatch = trimmed.match(/\bto\s+([A-Za-z0-9\s&'.-]+?)(?:\s*\.|\s+has been|\s+Current Balance|\s+Fee charged|\.|$)/i);
+      const fromMatch = trimmed.match(/\bfrom\s+([A-Za-z0-9\s&'.-]+?)(?:\s*\.|\s+Current Balance|\s+Fee charged|\.|$)/i);
+      
+      if (type === 'income' && fromMatch) {
+        vendor = cleanVendor(fromMatch[1]);
+      } else if (toMatch) {
+        vendor = cleanVendor(toMatch[1]);
+      } else {
+        vendor = type === 'income' ? 'MoMo Deposit' : 'MoMo Payment';
+      }
     } else {
       return {
         success: false,

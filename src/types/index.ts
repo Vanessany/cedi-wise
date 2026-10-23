@@ -35,7 +35,8 @@ export interface User {
   allowance_day: number;                   // Day of month allowance arrives (1-31)
   tithes: boolean;                         // Does user tithe? Affects budget split
   tithe_percentage: number;                // Default: 10 (for 10%)
-  personality: 'ama' | 'auntie_akosua' | 'coach_esi'; // AI personality choice
+  personality: AIPersonality;              // AI personality choice (Ama, Auntie Akosua, Coach Esi, Custom)
+  custom_advisor_name?: string;            // User's custom mentor name
   guilt_check_threshold: number;           // GH₵ amount that triggers guilt check
   current_xp: number;                      // Total XP accumulated
   current_level: number;                   // 1-10 based on XP thresholds
@@ -698,7 +699,7 @@ export type Level = {
  * AI personality options.
  * Each has a different tone but same financial accuracy.
  */
-export type AIPersonality = 'ama' | 'auntie_akosua' | 'coach_esi';
+export type AIPersonality = 'ama' | 'auntie_akosua' | 'coach_esi' | 'custom';
 
 /**
  * The context passed to AI with every message.

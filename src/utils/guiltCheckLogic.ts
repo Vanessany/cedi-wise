@@ -1,3 +1,5 @@
+import { AIPersonality } from '../types';
+
 export interface GuiltCheckContent {
   headline: string;
   message: string;
@@ -61,7 +63,7 @@ export function generateGuiltCheckMessage(params: {
   category: string;
   reason: string;
   severity: string;
-  personality: 'ama' | 'auntie_akosua' | 'coach_esi';
+  personality: AIPersonality;
   dailyRemaining: number;
   daysRemaining: number;
   financialContext?: any;

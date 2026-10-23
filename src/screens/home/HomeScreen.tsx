@@ -476,7 +476,7 @@ export default function HomeScreen({ navigation }: any) {
                 <Text style={[styles.guideStep, { color: colors.text }]}>7. Add two simple actions:</Text>
                 <View style={[styles.guideActionBox, { backgroundColor: isDark ? '#0A192F' : '#E1F0FF' }]}>
                   <Text style={[styles.guideActionText, { color: isDark ? '#E0E0E0' : '#0D47A1' }]}>• Action 1: "Copy [Shortcut Input] to Clipboard"</Text>
-                  <Text style={[styles.guideActionText, { color: isDark ? '#E0E0E0' : '#0D47A1' }]}>• Action 2: "Open URL: cediwise://home"</Text>
+                  <Text style={[styles.guideActionText, { color: isDark ? '#E0E0E0' : '#0D47A1' }]}>• Action 2: "Open App: Expo Go" (or "cediwise://home" if standalone)</Text>
                 </View>
                 <Text style={[styles.guideResult, { color: isDark ? '#A5D6A7' : '#1B5E20' }]}>
                   🎉 Whenever you pay via MoMo, your phone automatically copies the alert & opens Cedi Wise with numbers already filled in!
