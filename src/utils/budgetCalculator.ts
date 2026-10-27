@@ -3,27 +3,43 @@ import { BudgetSplit } from '../types';
 export function calculateMonthlyBudget(params: {
   totalAllowance: number;
   tithes: boolean;
-  tithePercentage: number;
+  tithePercentage?: number;
+  titheAmount?: number;
   hasDebt: boolean;
   debtAmount?: number;
   emergencyPercentage?: number;
+  emergencyAmount?: number;
   investmentPercentage?: number;
+  investmentAmount?: number;
+  customDeductiblesTotal?: number;
 }): BudgetSplit {
-  const tithe = params.tithes ? params.totalAllowance * (params.tithePercentage / 100) : 0;
+  const tithe = params.tithes
+    ? (params.titheAmount !== undefined ? params.titheAmount : params.totalAllowance * ((params.tithePercentage ?? 10) / 100))
+    : 0;
   const remainingAfterTithe = params.totalAllowance - tithe;
   
   const emergencyPct = params.emergencyPercentage ?? 5;
   const investPct = params.investmentPercentage ?? 5;
   
-  const emergency = remainingAfterTithe * (emergencyPct / 100);
-  const investment = remainingAfterTithe * (investPct / 100);
-  const debt = params.hasDebt ? remainingAfterTithe * 0.05 : 0;
+  const emergency = params.emergencyAmount !== undefined
+    ? params.emergencyAmount
+    : remainingAfterTithe * (emergencyPct / 100);
+
+  const investment = params.investmentAmount !== undefined
+    ? params.investmentAmount
+    : remainingAfterTithe * (investPct / 100);
+
+  const debt = params.hasDebt
+    ? (params.debtAmount !== undefined ? params.debtAmount : remainingAfterTithe * 0.05)
+    : 0;
+
+  const customTotal = params.customDeductiblesTotal ?? 0;
   
   // If no debt, the 5% that would have gone to debt is added to the buffer.
-  const bufferAddition = params.hasDebt ? 0 : remainingAfterTithe * 0.05;
+  const bufferAddition = params.hasDebt ? 0 : Math.max(0, remainingAfterTithe * 0.05);
   
   // Living money is everything remaining.
-  const livingMoney = remainingAfterTithe - emergency - investment - debt;
+  const livingMoney = Math.max(0, remainingAfterTithe - emergency - investment - debt - customTotal);
   
   // Split living money based on exactly the prompt requirements.
   const food = livingMoney * 0.40;

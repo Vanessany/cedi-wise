@@ -64,28 +64,14 @@ const NVIDIA_API_KEY = process.env.EXPO_PUBLIC_NVIDIA_API_KEY || process.env.NVI
 
 // Model Registry: High-Intelligence Instruct Models (Zero Thinking-Out-Loud)
 const MODELS = {
-  CHAT_FAST: 'minimaxai/minimax-m3.1-flash',           // 2.0s fast, authentic Ghanaian mentor
-  DEEP_STRATEGY: 'meta/llama-3.3-70b-instruct',       // 70B flagship instruct (Claude/ChatGPT level, never rambles out loud)
-  BACKUP_FAST: 'meta/llama-3.1-8b-instruct',          // High-speed fallback
+  FLAGSHIP_70B: 'meta/llama-3.3-70b-instruct',       // 70B flagship instruct (Claude/ChatGPT level, never apologizes, encyclopedic)
+  BACKUP_FAST: 'minimaxai/minimax-m3.1-flash',        // High-speed fallback
   VISION_OCR: 'meta/llama-3.2-11b-vision-instruct',   // Multimodal eyes for receipts & slips
 };
 
 function selectModelForIntent(intent: string): { primary: string; fallback: string; maxTokens: number; isNemo: boolean } {
-  // Deep strategic, business, and wealth planning: 70B Instruct
-  if (
-    intent === 'campus_business' ||
-    intent === 'investment_advice' ||
-    intent === 'wealth_plan' ||
-    intent === 'expense_analysis' ||
-    intent === 'health_check' ||
-    intent === 'goal_savings' ||
-    intent === 'emergency_advice' ||
-    intent === 'debt_rescue'
-  ) {
-    return { primary: MODELS.DEEP_STRATEGY, fallback: MODELS.CHAT_FAST, maxTokens: 1000, isNemo: false };
-  }
-  // Conversational Guidance & Tough Love: Fast Ghanaian Mentor
-  return { primary: MODELS.CHAT_FAST, fallback: MODELS.DEEP_STRATEGY, maxTokens: 600, isNemo: false };
+  // Llama 3.3 70B Instruct is the primary brain for all interactions
+  return { primary: MODELS.FLAGSHIP_70B, fallback: MODELS.BACKUP_FAST, maxTokens: 1000, isNemo: false };
 }
 
 function cleanAIResponse(raw: string): string {
@@ -93,7 +79,16 @@ function cleanAIResponse(raw: string): string {
   // 1. Strip standard <think>...</think> tags completely
   let cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 
-  // 2. Comprehensive scrubber for internal monologues and reasoning chatter
+  // 2. Strip timid disclaimers like "with caveats since I can't browse live"
+  cleaned = cleaned
+    .replace(/\(?with caveats since I can't browse live\)?[:\s]*/gi, '')
+    .replace(/since I can't browse live right( now)?[:\s\.]*/gi, '')
+    .replace(/since I can't browse live[:\s\.]*/gi, '')
+    .replace(/as an AI language model[:\s\.]*/gi, '')
+    .replace(/I don't have web access or tools in this conversation\.?\s*/gi, '')
+    .trim();
+
+  // 3. Comprehensive scrubber for internal monologues and reasoning chatter
   const monologueTriggers = [
     /^the user/i,
     /^let me think/i,
@@ -223,7 +218,14 @@ export async function callAI(params: {
 
     for (const m of params.messages) {
       if (m.role === 'user' || m.role === 'assistant') {
-        formattedMessages.push({ role: m.role, content: m.content });
+        let content = m.content;
+        if (m.role === 'assistant') {
+          // Clean past assistant messages so past apologies or monologue never poison new turns
+          content = cleanAIResponse(content);
+        }
+        if (content && content.length > 0) {
+          formattedMessages.push({ role: m.role, content });
+        }
       }
     }
 
@@ -237,16 +239,16 @@ export async function callAI(params: {
       });
     }
 
-    // 1. Pick the best model for this specific role
-    const { primary, fallback, maxTokens, isNemo } = selectModelForIntent(params.intent);
+    // 1. Pick the best model for this role (Llama 3.3 70B Instruct primary)
+    const { primary, fallback, maxTokens } = selectModelForIntent(params.intent);
 
-    // 2. Try primary model with 1200 tokens for Nemo
-    let reply = await callNvidiaAPI(primary, formattedMessages, maxTokens, isNemo ? 20000 : 10000, isNemo);
+    // 2. Try primary 70B model with full token capacity
+    let reply = await callNvidiaAPI(primary, formattedMessages, maxTokens, 20000, false);
 
     // 3. Failover to backup model if primary fails
     if (!reply) {
       console.log(`[aiService] Primary ${primary} failed, switching to backup ${fallback}...`);
-      reply = await callNvidiaAPI(fallback, formattedMessages, 450, 10000, false);
+      reply = await callNvidiaAPI(fallback, formattedMessages, 600, 12000, false);
     }
 
     // 4. If online AI succeeds, return it!

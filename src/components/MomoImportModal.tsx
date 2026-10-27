@@ -1003,9 +1003,9 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                       </Text>
                     </TouchableOpacity>
 
-                    {incomeType === 'windfall' && (
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
                       <TouchableOpacity
-                        style={styles.splitSubBtn}
+                        style={[styles.splitSubBtn, { flex: 1, backgroundColor: isDark ? colors.card : '#F0F9F4', borderColor: '#2D8A4E', borderWidth: 1 }]}
                         onPress={() => {
                           onClose();
                           navigate('ReceivedMoney', {
@@ -1013,14 +1013,33 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                             initialPerson: vendorName.trim() || 'MoMo Sender',
                             initialPaymentMethod: paymentMethod,
                             initialNote: customIncomeNote,
+                            initialSource: incomeType === 'allowance' ? 'allowance' : 'gift',
                           });
                         }}
                       >
-                        <Text style={[styles.splitSubBtnText, { color: colors.primary }]}>
-                          📊 Or divide across Emergency, Savings & Fun (Split Wizard)
+                        <Text style={[styles.splitSubBtnText, { color: '#2D8A4E', textAlign: 'center' }]}>
+                          🛡️ Deductibles & Split
                         </Text>
                       </TouchableOpacity>
-                    )}
+
+                      <TouchableOpacity
+                        style={[styles.splitSubBtn, { flex: 1, backgroundColor: isDark ? colors.card : '#E8F5E9', borderColor: '#2D8A4E', borderWidth: 1 }]}
+                        onPress={() => {
+                          onClose();
+                          const amt = parseFloat(amountStr || '0');
+                          const sender = vendorName.trim() || 'MoMo Sender';
+                          const msg = `I just received GH₵${amt.toFixed(2)} via MoMo from ${sender}. Should I put it into living expenses or apply deductibles like tithe, emergency fund, and susu?`;
+                          navigate('Chat', {
+                            initialMessage: msg,
+                            feature: 'income_advice',
+                          });
+                        }}
+                      >
+                        <Text style={[styles.splitSubBtnText, { color: '#2D8A4E', textAlign: 'center' }]}>
+                          💬 Discuss with AI
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 )}
 

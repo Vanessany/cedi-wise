@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,10 +22,12 @@ const QUICK_ACTIONS = [
 
 export default function ChatScreen() {
   const navigation = useNavigation();
+  const route = useRoute<any>();
   const { colors, isDark } = useTheme();
   const { user, updateUserField } = useUserStore();
   const { messages, isTyping, sendMessage, clearChat, loadHistory } = useChatStore();
   
+  const initialSentRef = useRef(false);
   const [inputText, setInputText] = useState('');
   const [showPersonalityDrop, setShowPersonalityDrop] = useState(false);
   const [showCustomModal, setShowCustomModal] = useState(false);
@@ -78,6 +80,19 @@ export default function ChatScreen() {
       loadHistory(user.id);
     }
   }, [user?.id]);
+
+  // Handle incoming 'Discuss with AI' requests so student never lands on an empty screen
+  useEffect(() => {
+    if (user?.id && route.params?.initialMessage && !initialSentRef.current) {
+      initialSentRef.current = true;
+      const initialMsg = String(route.params.initialMessage);
+      const intent = route.params?.feature || 'income_advice';
+      // Small timeout ensures history and state are cleanly initialized
+      setTimeout(() => {
+        sendMessage(user.id, initialMsg, intent);
+      }, 350);
+    }
+  }, [user?.id, route.params?.initialMessage]);
 
   useEffect(() => {
     // scroll down on new messages

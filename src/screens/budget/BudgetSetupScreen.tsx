@@ -36,21 +36,47 @@ export default function BudgetSetupScreen({ navigation, route }: Props) {
   const [allowance, setAllowance] = useState(route.params?.allowance || 1000);
   const [allowanceDay, setAllowanceDay] = useState(1);
   
+  // Deductibles state: Amount-first with recurring vs one-time
   const [tithes, setTithes] = useState(user?.tithes || false);
-  const [tithePercent, setTithePercent] = useState(user?.tithe_percentage || 10);
+  const [titheAmount, setTitheAmount] = useState(Math.round((route.params?.allowance || 1000) * ((user?.tithe_percentage || 10) / 100)));
+  const [titheRecurring, setTitheRecurring] = useState(true);
+
   const [emergencyOn, setEmergencyOn] = useState(true);
-  const [emergencyPercent, setEmergencyPercent] = useState(5);
+  const [emergencyAmount, setEmergencyAmount] = useState(Math.round((route.params?.allowance || 1000) * 0.05));
+  const [emergencyRecurring, setEmergencyRecurring] = useState(true);
+
   const [investOn, setInvestOn] = useState(true);
-  const [investPercent, setInvestPercent] = useState(5);
+  const [investAmount, setInvestAmount] = useState(Math.round((route.params?.allowance || 1000) * 0.05));
+  const [investRecurring, setInvestRecurring] = useState(true);
+
   const [hasDebt, setHasDebt] = useState(false);
   const [debtAmount, setDebtAmount] = useState(0);
+  const [debtRecurring, setDebtRecurring] = useState(false);
+
+  // Custom deductibles added by user (e.g. Hostel Rent, Course Material, Susu)
+  const [customDeductibles, setCustomDeductibles] = useState<Array<{
+    id: string;
+    name: string;
+    amount: number;
+    isRecurring: boolean;
+  }>>([]);
+
+  const [showAddCustomModal, setShowAddCustomModal] = useState(false);
+  const [customNameInput, setCustomNameInput] = useState('');
+  const [customAmountInput, setCustomAmountInput] = useState('');
+  const [customIsRecurring, setCustomIsRecurring] = useState(true);
+
+  const totalCustomDeductions = customDeductibles.reduce((sum, d) => sum + d.amount, 0);
 
   const [computedSplit, setComputedSplit] = useState(calculateMonthlyBudget({
     totalAllowance: allowance,
-    tithes, tithePercentage: tithePercent, 
-    hasDebt, debtAmount,
-    emergencyPercentage: emergencyOn ? emergencyPercent : 0,
-    investmentPercentage: investOn ? investPercent : 0
+    tithes, 
+    titheAmount: tithes ? titheAmount : 0, 
+    hasDebt, 
+    debtAmount: hasDebt ? debtAmount : 0,
+    emergencyAmount: emergencyOn ? emergencyAmount : 0,
+    investmentAmount: investOn ? investAmount : 0,
+    customDeductiblesTotal: totalCustomDeductions,
   }));
   
   const [splits, setSplits] = useState({
@@ -65,10 +91,13 @@ export default function BudgetSetupScreen({ navigation, route }: Props) {
   useEffect(() => {
     const newSplit = calculateMonthlyBudget({
       totalAllowance: allowance,
-      tithes, tithePercentage: tithePercent, 
-      hasDebt, debtAmount,
-      emergencyPercentage: emergencyOn ? emergencyPercent : 0,
-      investmentPercentage: investOn ? investPercent : 0
+      tithes, 
+      titheAmount: tithes ? titheAmount : 0, 
+      hasDebt, 
+      debtAmount: hasDebt ? debtAmount : 0,
+      emergencyAmount: emergencyOn ? emergencyAmount : 0,
+      investmentAmount: investOn ? investAmount : 0,
+      customDeductiblesTotal: totalCustomDeductions,
     });
     setComputedSplit(newSplit);
     setSplits({
@@ -76,7 +105,7 @@ export default function BudgetSetupScreen({ navigation, route }: Props) {
       data: newSplit.data, academic: newSplit.academic,
       personal: newSplit.personal, buffer: newSplit.buffer
     });
-  }, [allowance, tithes, tithePercent, emergencyOn, emergencyPercent, investOn, investPercent, hasDebt, debtAmount]);
+  }, [allowance, tithes, titheAmount, emergencyOn, emergencyAmount, investOn, investAmount, hasDebt, debtAmount, totalCustomDeductions]);
 
   const livingMoney = computedSplit.food + computedSplit.transport + computedSplit.data + computedSplit.academic + computedSplit.personal + computedSplit.buffer;
   const currentTotalSplit = splits.food + splits.transport + splits.data + splits.academic + splits.personal + splits.buffer;
@@ -96,6 +125,39 @@ export default function BudgetSetupScreen({ navigation, route }: Props) {
     setStep(s => Math.max(1, s - 1));
   };
 
+  const handleAddCustomDeductible = () => {
+    const name = customNameInput.trim();
+    const amt = parseFloat(customAmountInput) || 0;
+    if (!name) {
+      Alert.alert('Name Required', 'Please enter a name for this deductible (e.g. Hostel Rent, Course Material).');
+      return;
+    }
+    if (amt <= 0) {
+      Alert.alert('Amount Required', 'Please enter a valid amount.');
+      return;
+    }
+
+    setCustomDeductibles([
+      ...customDeductibles,
+      {
+        id: Date.now().toString(),
+        name,
+        amount: amt,
+        isRecurring: customIsRecurring,
+      }
+    ]);
+    setCustomNameInput('');
+    setCustomAmountInput('');
+    setCustomIsRecurring(true);
+    setShowAddCustomModal(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const handleRemoveCustomDeductible = (id: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setCustomDeductibles(customDeductibles.filter(d => d.id !== id));
+  };
+
   const handleSave = async () => {
     if (!user) return;
     setSaving(true);
@@ -103,9 +165,13 @@ export default function BudgetSetupScreen({ navigation, route }: Props) {
     try {
       await createNewMonthBudget(user.id, {
         totalAllowance: allowance,
-        tithes, tithePercentage: tithePercent, hasDebt, debtAmount,
-        emergencyPercentage: emergencyOn ? emergencyPercent : 0,
-        investmentPercentage: investOn ? investPercent : 0
+        tithes, 
+        titheAmount: tithes ? titheAmount : 0, 
+        hasDebt, 
+        debtAmount: hasDebt ? debtAmount : 0,
+        emergencyAmount: emergencyOn ? emergencyAmount : 0,
+        investmentAmount: investOn ? investAmount : 0,
+        customDeductiblesTotal: totalCustomDeductions,
       });
       navigation.goBack();
     } catch (e) {
@@ -156,87 +222,371 @@ export default function BudgetSetupScreen({ navigation, route }: Props) {
     </View>
   );
 
-  const renderStep2 = () => (
-    <View style={styles.stepBlock}>
-      <Text style={styles.emoji}>🛡️</Text>
-      <Text style={[styles.title, { color: colors.text }]}>Priority Deductions</Text>
-      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Pay yourself (and God) first before living!</Text>
+  const renderStep2 = () => {
+    const totalDeductions = (tithes ? titheAmount : 0) +
+      (emergencyOn ? emergencyAmount : 0) +
+      (investOn ? investAmount : 0) +
+      (hasDebt ? debtAmount : 0) +
+      totalCustomDeductions;
+    const livingPct = allowance > 0 ? Math.max(0, (livingMoney / allowance) * 100) : 0;
 
-      <View style={[styles.deductionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.rowBetween}>
-          <Text style={[styles.deductionLabel, { color: colors.text }]}>🙏 Tithe / Offering</Text>
-          <Switch 
-            value={tithes} 
-            onValueChange={v => { setTithes(v); Haptics.selectionAsync(); }}
-            trackColor={{ false: colors.border, true: colors.primary }}
-          />
-        </View>
-        {tithes && (
-          <View style={styles.percentControl}>
-            <Text style={{ color: colors.textSecondary }}>Percentage:</Text>
-            <TextInput 
-              style={[styles.percentInput, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]} 
-              value={String(tithePercent)} 
-              onChangeText={v => setTithePercent(Number(v) || 0)} 
-              keyboardType="numeric" 
+    return (
+      <View style={styles.stepBlock}>
+        <Text style={styles.emoji}>🛡️</Text>
+        <Text style={[styles.title, { color: colors.text }]}>Priority Deductions</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+          Enter amounts directly — Cedi Wise calculates percentages and protects your living money!
+        </Text>
+
+        {/* 1. TITHE / OFFERING */}
+        <View style={[styles.deductionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.rowBetween}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={[styles.deductionLabel, { color: colors.text }]}>🙏 Tithe / Offering</Text>
+              <View style={[styles.cadencePill, { backgroundColor: titheRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : (isDark ? '#332404' : '#FFF8E1') }]}>
+                <Text style={[styles.cadencePillTxt, { color: titheRecurring ? '#2D8A4E' : '#F57F17' }]}>
+                  {titheRecurring ? '🔄 Recurring' : '⚡ One-Time'}
+                </Text>
+              </View>
+            </View>
+            <Switch 
+              value={tithes} 
+              onValueChange={v => { setTithes(v); Haptics.selectionAsync(); }}
+              trackColor={{ false: colors.border, true: colors.primary }}
             />
-            <Text style={{ color: colors.textSecondary }}>% = {formatCurrency(allowance * (tithePercent/100))}</Text>
           </View>
-        )}
-      </View>
+          {tithes && (
+            <View style={{ marginTop: 12 }}>
+              <View style={styles.amountInputRow}>
+                <Text style={[styles.inputPrefix, { color: colors.textSecondary }]}>Amount: GH₵</Text>
+                <TextInput 
+                  style={[styles.amountInputBox, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]} 
+                  value={String(titheAmount || '')} 
+                  onChangeText={v => setTitheAmount(Number(v) || 0)} 
+                  keyboardType="numeric" 
+                  placeholder="0.00"
+                  placeholderTextColor={colors.textTertiary}
+                />
+                <Text style={[styles.deducedBadge, { color: colors.primary }]}>
+                  ({allowance > 0 ? ((titheAmount / allowance) * 100).toFixed(1) : 0}% of total)
+                </Text>
+              </View>
 
-      <View style={[styles.deductionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.rowBetween}>
-          <Text style={[styles.deductionLabel, { color: colors.text }]}>🚨 Emergency Fund</Text>
-          <Switch 
-            value={emergencyOn} 
-            onValueChange={v => { setEmergencyOn(v); Haptics.selectionAsync(); }}
-            trackColor={{ false: colors.border, true: colors.primary }}
-          />
+              <View style={styles.cadenceRow}>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: titheRecurring ? colors.primary : colors.border, backgroundColor: titheRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : 'transparent' }]}
+                  onPress={() => { setTitheRecurring(true); Haptics.selectionAsync(); }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: titheRecurring ? colors.primary : colors.textSecondary }]}>🔄 Recurring (Monthly)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: !titheRecurring ? '#F57F17' : colors.border, backgroundColor: !titheRecurring ? (isDark ? '#332404' : '#FFF8E1') : 'transparent' }]}
+                  onPress={() => { setTitheRecurring(false); Haptics.selectionAsync(); }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: !titheRecurring ? '#F57F17' : colors.textSecondary }]}>⚡ Just One-Time</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
         </View>
-        {emergencyOn && (
-          <View style={styles.percentControl}>
-            <Text style={{ color: colors.textSecondary }}>Percentage:</Text>
-            <TextInput 
-              style={[styles.percentInput, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]} 
-              value={String(emergencyPercent)} 
-              onChangeText={v => setEmergencyPercent(Number(v) || 0)} 
-              keyboardType="numeric" 
-            />
-            <Text style={{ color: colors.textSecondary }}>% = {formatCurrency((allowance - computedSplit.tithe) * (emergencyPercent/100))}</Text>
-          </View>
-        )}
-      </View>
 
-      <View style={[styles.deductionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.rowBetween}>
-          <Text style={[styles.deductionLabel, { color: colors.text }]}>📈 Investment</Text>
-          <Switch 
-            value={investOn} 
-            onValueChange={v => { setInvestOn(v); Haptics.selectionAsync(); }}
-            trackColor={{ false: colors.border, true: colors.primary }}
-          />
+        {/* 2. EMERGENCY FUND */}
+        <View style={[styles.deductionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.rowBetween}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={[styles.deductionLabel, { color: colors.text }]}>🚨 Emergency Fund</Text>
+              <View style={[styles.cadencePill, { backgroundColor: emergencyRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : (isDark ? '#332404' : '#FFF8E1') }]}>
+                <Text style={[styles.cadencePillTxt, { color: emergencyRecurring ? '#2D8A4E' : '#F57F17' }]}>
+                  {emergencyRecurring ? '🔄 Recurring' : '⚡ One-Time'}
+                </Text>
+              </View>
+            </View>
+            <Switch 
+              value={emergencyOn} 
+              onValueChange={v => { setEmergencyOn(v); Haptics.selectionAsync(); }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+            />
+          </View>
+          {emergencyOn && (
+            <View style={{ marginTop: 12 }}>
+              <View style={styles.amountInputRow}>
+                <Text style={[styles.inputPrefix, { color: colors.textSecondary }]}>Amount: GH₵</Text>
+                <TextInput 
+                  style={[styles.amountInputBox, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]} 
+                  value={String(emergencyAmount || '')} 
+                  onChangeText={v => setEmergencyAmount(Number(v) || 0)} 
+                  keyboardType="numeric" 
+                  placeholder="0.00"
+                  placeholderTextColor={colors.textTertiary}
+                />
+                <Text style={[styles.deducedBadge, { color: colors.primary }]}>
+                  ({allowance > 0 ? ((emergencyAmount / allowance) * 100).toFixed(1) : 0}% of total)
+                </Text>
+              </View>
+
+              <View style={styles.cadenceRow}>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: emergencyRecurring ? colors.primary : colors.border, backgroundColor: emergencyRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : 'transparent' }]}
+                  onPress={() => { setEmergencyRecurring(true); Haptics.selectionAsync(); }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: emergencyRecurring ? colors.primary : colors.textSecondary }]}>🔄 Recurring (Monthly)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: !emergencyRecurring ? '#F57F17' : colors.border, backgroundColor: !emergencyRecurring ? (isDark ? '#332404' : '#FFF8E1') : 'transparent' }]}
+                  onPress={() => { setEmergencyRecurring(false); Haptics.selectionAsync(); }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: !emergencyRecurring ? '#F57F17' : colors.textSecondary }]}>⚡ Just One-Time</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
         </View>
-        {investOn && (
-          <View style={styles.percentControl}>
-            <Text style={{ color: colors.textSecondary }}>Percentage:</Text>
-            <TextInput 
-              style={[styles.percentInput, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]} 
-              value={String(investPercent)} 
-              onChangeText={v => setInvestPercent(Number(v) || 0)} 
-              keyboardType="numeric" 
-            />
-            <Text style={{ color: colors.textSecondary }}>% = {formatCurrency((allowance - computedSplit.tithe) * (investPercent/100))}</Text>
-          </View>
-        )}
-      </View>
 
-      <View style={[styles.remainingBox, { backgroundColor: isDark ? colors.gray100 : '#FFF3E0' }]}>
-        <Text style={[styles.remainingText, { color: isDark ? colors.secondary : '#F57C00' }]}>Remaining Living Money</Text>
-        <Text style={[styles.remainingAmount, { color: isDark ? colors.secondary : '#E65100' }]}>{formatCurrency(livingMoney)}</Text>
+        {/* 3. INVESTMENT / SUSU */}
+        <View style={[styles.deductionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.rowBetween}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={[styles.deductionLabel, { color: colors.text }]}>📈 Investment / Susu</Text>
+              <View style={[styles.cadencePill, { backgroundColor: investRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : (isDark ? '#332404' : '#FFF8E1') }]}>
+                <Text style={[styles.cadencePillTxt, { color: investRecurring ? '#2D8A4E' : '#F57F17' }]}>
+                  {investRecurring ? '🔄 Recurring' : '⚡ One-Time'}
+                </Text>
+              </View>
+            </View>
+            <Switch 
+              value={investOn} 
+              onValueChange={v => { setInvestOn(v); Haptics.selectionAsync(); }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+            />
+          </View>
+          {investOn && (
+            <View style={{ marginTop: 12 }}>
+              <View style={styles.amountInputRow}>
+                <Text style={[styles.inputPrefix, { color: colors.textSecondary }]}>Amount: GH₵</Text>
+                <TextInput 
+                  style={[styles.amountInputBox, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]} 
+                  value={String(investAmount || '')} 
+                  onChangeText={v => setInvestAmount(Number(v) || 0)} 
+                  keyboardType="numeric" 
+                  placeholder="0.00"
+                  placeholderTextColor={colors.textTertiary}
+                />
+                <Text style={[styles.deducedBadge, { color: colors.primary }]}>
+                  ({allowance > 0 ? ((investAmount / allowance) * 100).toFixed(1) : 0}% of total)
+                </Text>
+              </View>
+
+              <View style={styles.cadenceRow}>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: investRecurring ? colors.primary : colors.border, backgroundColor: investRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : 'transparent' }]}
+                  onPress={() => { setInvestRecurring(true); Haptics.selectionAsync(); }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: investRecurring ? colors.primary : colors.textSecondary }]}>🔄 Recurring (Monthly)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: !investRecurring ? '#F57F17' : colors.border, backgroundColor: !investRecurring ? (isDark ? '#332404' : '#FFF8E1') : 'transparent' }]}
+                  onPress={() => { setInvestRecurring(false); Haptics.selectionAsync(); }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: !investRecurring ? '#F57F17' : colors.textSecondary }]}>⚡ Just One-Time</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* 4. DEBT REPAYMENT */}
+        <View style={[styles.deductionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.rowBetween}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={[styles.deductionLabel, { color: colors.text }]}>💸 Debt Repayment</Text>
+              <View style={[styles.cadencePill, { backgroundColor: debtRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : (isDark ? '#332404' : '#FFF8E1') }]}>
+                <Text style={[styles.cadencePillTxt, { color: debtRecurring ? '#2D8A4E' : '#F57F17' }]}>
+                  {debtRecurring ? '🔄 Recurring' : '⚡ One-Time'}
+                </Text>
+              </View>
+            </View>
+            <Switch 
+              value={hasDebt} 
+              onValueChange={v => { setHasDebt(v); Haptics.selectionAsync(); }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+            />
+          </View>
+          {hasDebt && (
+            <View style={{ marginTop: 12 }}>
+              <View style={styles.amountInputRow}>
+                <Text style={[styles.inputPrefix, { color: colors.textSecondary }]}>Amount: GH₵</Text>
+                <TextInput 
+                  style={[styles.amountInputBox, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]} 
+                  value={String(debtAmount || '')} 
+                  onChangeText={v => setDebtAmount(Number(v) || 0)} 
+                  keyboardType="numeric" 
+                  placeholder="0.00"
+                  placeholderTextColor={colors.textTertiary}
+                />
+                <Text style={[styles.deducedBadge, { color: colors.primary }]}>
+                  ({allowance > 0 ? ((debtAmount / allowance) * 100).toFixed(1) : 0}% of total)
+                </Text>
+              </View>
+
+              <View style={styles.cadenceRow}>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: debtRecurring ? colors.primary : colors.border, backgroundColor: debtRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : 'transparent' }]}
+                  onPress={() => { setDebtRecurring(true); Haptics.selectionAsync(); }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: debtRecurring ? colors.primary : colors.textSecondary }]}>🔄 Recurring (Monthly)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: !debtRecurring ? '#F57F17' : colors.border, backgroundColor: !debtRecurring ? (isDark ? '#332404' : '#FFF8E1') : 'transparent' }]}
+                  onPress={() => { setDebtRecurring(false); Haptics.selectionAsync(); }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: !debtRecurring ? '#F57F17' : colors.textSecondary }]}>⚡ Just One-Time</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* 5. CUSTOM USER DEDUCTIBLES (Hostel, Handouts, Course, Susu, etc.) */}
+        {customDeductibles.map(item => (
+          <View key={item.id} style={[styles.deductionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.rowBetween}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Text style={[styles.deductionLabel, { color: colors.text }]} numberOfLines={1}>🏷️ {item.name}</Text>
+                <View style={[styles.cadencePill, { backgroundColor: item.isRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : (isDark ? '#332404' : '#FFF8E1') }]}>
+                  <Text style={[styles.cadencePillTxt, { color: item.isRecurring ? '#2D8A4E' : '#F57F17' }]}>
+                    {item.isRecurring ? '🔄 Recurring' : '⚡ One-Time'}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => handleRemoveCustomDeductible(item.id)} style={{ padding: 4 }}>
+                <Ionicons name="trash-outline" size={20} color="#F44336" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ marginTop: 12 }}>
+              <View style={styles.amountInputRow}>
+                <Text style={[styles.inputPrefix, { color: colors.textSecondary }]}>Amount: GH₵</Text>
+                <TextInput 
+                  style={[styles.amountInputBox, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]} 
+                  value={String(item.amount || '')} 
+                  onChangeText={v => {
+                    const newAmt = Number(v) || 0;
+                    setCustomDeductibles(customDeductibles.map(d => d.id === item.id ? { ...d, amount: newAmt } : d));
+                  }} 
+                  keyboardType="numeric" 
+                  placeholder="0.00"
+                />
+                <Text style={[styles.deducedBadge, { color: colors.primary }]}>
+                  ({allowance > 0 ? ((item.amount / allowance) * 100).toFixed(1) : 0}% of total)
+                </Text>
+              </View>
+
+              <View style={styles.cadenceRow}>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: item.isRecurring ? colors.primary : colors.border, backgroundColor: item.isRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : 'transparent' }]}
+                  onPress={() => {
+                    setCustomDeductibles(customDeductibles.map(d => d.id === item.id ? { ...d, isRecurring: true } : d));
+                    Haptics.selectionAsync();
+                  }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: item.isRecurring ? colors.primary : colors.textSecondary }]}>🔄 Recurring (Monthly)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={[styles.cadenceBtn, { borderColor: !item.isRecurring ? '#F57F17' : colors.border, backgroundColor: !item.isRecurring ? (isDark ? '#332404' : '#FFF8E1') : 'transparent' }]}
+                  onPress={() => {
+                    setCustomDeductibles(customDeductibles.map(d => d.id === item.id ? { ...d, isRecurring: false } : d));
+                    Haptics.selectionAsync();
+                  }}
+                >
+                  <Text style={[styles.cadenceBtnTxt, { color: !item.isRecurring ? '#F57F17' : colors.textSecondary }]}>⚡ Just One-Time</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        ))}
+
+        {/* ADD CUSTOM DEDUCTIBLE FORM / BUTTON */}
+        {showAddCustomModal ? (
+          <View style={[styles.addCustomCard, { backgroundColor: isDark ? colors.card : '#F9F9FB', borderColor: colors.primary }]}>
+            <Text style={[styles.addCustomTitle, { color: colors.text }]}>Add Custom Deductible ✍️</Text>
+            <TextInput 
+              style={[styles.customFieldInput, { backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]}
+              placeholder="e.g. Hostel Rent, Course Material, Susu"
+              placeholderTextColor={colors.textTertiary}
+              value={customNameInput}
+              onChangeText={setCustomNameInput}
+            />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+              <TextInput 
+                style={[styles.customFieldInput, { flex: 1, backgroundColor: colors.inputBackground, color: colors.text, borderColor: colors.border }]}
+                placeholder="Amount (GH₵)"
+                placeholderTextColor={colors.textTertiary}
+                keyboardType="numeric"
+                value={customAmountInput}
+                onChangeText={setCustomAmountInput}
+              />
+            </View>
+
+            <View style={styles.cadenceRow}>
+              <TouchableOpacity 
+                style={[styles.cadenceBtn, { borderColor: customIsRecurring ? colors.primary : colors.border, backgroundColor: customIsRecurring ? (isDark ? '#1C3124' : '#E8F5E9') : 'transparent' }]}
+                onPress={() => setCustomIsRecurring(true)}
+              >
+                <Text style={[styles.cadenceBtnTxt, { color: customIsRecurring ? colors.primary : colors.textSecondary }]}>🔄 Recurring (Monthly)</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.cadenceBtn, { borderColor: !customIsRecurring ? '#F57F17' : colors.border, backgroundColor: !customIsRecurring ? (isDark ? '#332404' : '#FFF8E1') : 'transparent' }]}
+                onPress={() => setCustomIsRecurring(false)}
+              >
+                <Text style={[styles.cadenceBtnTxt, { color: !customIsRecurring ? '#F57F17' : colors.textSecondary }]}>⚡ Just One-Time</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <TouchableOpacity 
+                style={[styles.cancelBtn, { borderColor: colors.border }]}
+                onPress={() => setShowAddCustomModal(false)}
+              >
+                <Text style={{ color: colors.textSecondary, fontWeight: '700' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.confirmAddBtn, { backgroundColor: colors.primary }]}
+                onPress={handleAddCustomDeductible}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '800' }}>Save Deductible</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <TouchableOpacity 
+            style={[styles.addDeductibleBtn, { borderColor: colors.primary, backgroundColor: isDark ? '#1C3124' : '#E8F5E9' }]}
+            onPress={() => { setShowAddCustomModal(true); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
+          >
+            <Ionicons name="add-circle" size={20} color={colors.primary} />
+            <Text style={[styles.addDeductibleTxt, { color: colors.primary }]}>+ Add Custom Deductible</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* DEDUCTIONS & LIVING MONEY SUMMARY */}
+        <View style={[styles.remainingBox, { backgroundColor: isDark ? colors.gray100 : '#FFF3E0', borderColor: isDark ? colors.border : '#FFE0B2', borderWidth: 1 }]}>
+          <Text style={[styles.remainingText, { color: isDark ? colors.secondary : '#F57C00' }]}>
+            Total Deductions: {formatCurrency(totalDeductions)}
+          </Text>
+          <Text style={[styles.remainingAmount, { color: isDark ? colors.secondary : '#E65100' }]}>
+            {formatCurrency(livingMoney)}
+          </Text>
+          <Text style={{ color: colors.textSecondary, marginTop: 4, fontWeight: '600' }}>
+            Remaining for Living ({livingPct.toFixed(1)}% of allowance)
+          </Text>
+          {livingMoney < 0 && (
+            <Text style={{ color: '#F44336', marginTop: 8, fontWeight: '700' }}>
+              ⚠️ Your deductions exceed your total allowance by {formatCurrency(Math.abs(livingMoney))}!
+            </Text>
+          )}
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   const renderSlider = (key: keyof typeof splits, emoji: string, name: string) => (
     <View key={key} style={[styles.sliderBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -429,6 +779,22 @@ const styles = StyleSheet.create({
   deductionCard: { width: '100%', borderRadius: 20, padding: 20, marginBottom: 16, borderWidth: 1 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   deductionLabel: { fontSize: 16, fontWeight: '800' },
+  cadencePill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  cadencePillTxt: { fontSize: 11, fontWeight: '700' },
+  amountInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  inputPrefix: { fontSize: 14, fontWeight: '700' },
+  amountInputBox: { borderWidth: 1, borderRadius: 10, width: 90, height: 42, textAlign: 'center', fontSize: 16, fontWeight: '700', paddingHorizontal: 6 },
+  deducedBadge: { fontSize: 13, fontWeight: '700' },
+  cadenceRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  cadenceBtn: { flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  cadenceBtnTxt: { fontSize: 11, fontWeight: '700' },
+  addDeductibleBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%', padding: 14, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', marginTop: 10, gap: 8 },
+  addDeductibleTxt: { fontSize: 15, fontWeight: '800' },
+  addCustomCard: { width: '100%', borderRadius: 20, padding: 18, borderWidth: 1.5, marginTop: 12 },
+  addCustomTitle: { fontSize: 16, fontWeight: '800', marginBottom: 12 },
+  customFieldInput: { width: '100%', height: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 15, fontWeight: '600' },
+  cancelBtn: { flex: 1, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  confirmAddBtn: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   percentControl: { flexDirection: 'row', alignItems: 'center', marginTop: 16, gap: 10 },
   percentInput: { borderWidth: 1, borderRadius: 10, width: 64, height: 44, textAlign: 'center', fontSize: 16, fontWeight: '700' },
   remainingBox: { marginTop: 24, padding: 24, borderRadius: 24, width: '100%', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },

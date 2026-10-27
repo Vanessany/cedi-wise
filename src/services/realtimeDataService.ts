@@ -54,12 +54,54 @@ export async function getLiveExchangeRates(): Promise<{ usdToGhs: number; lastUp
 }
 
 /**
- * Universal Open Web Search via DuckDuckGo (100% free, no credit card, no API key)
+ * Universal Open Web Search Engine (100% Free, Zero-Subscription)
+ * Searches the live internet and extracts real snippets from search engines.
  */
 export async function searchOpenWeb(query: string): Promise<string | null> {
+  // 1. Live Web Search via DuckDuckGo HTML (Real webpage snippets)
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4500);
+
+    const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml',
+      }
+    });
+    clearTimeout(timer);
+
+    if (res.ok) {
+      const html = await res.text();
+      // Match result snippets inside <a class="result__snippet">...</a>
+      const matches = html.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi);
+      if (matches && matches.length > 0) {
+        const cleaned = matches.slice(0, 2).map(m => {
+          return m
+            .replace(/class="result__snippet"[^>]*>/i, '')
+            .replace(/<\/a>/i, '')
+            .replace(/<[^>]+>/g, '')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .replace(/&amp;/g, '&')
+            .trim();
+        }).filter(t => t.length > 15);
+
+        if (cleaned.length > 0) {
+          return cleaned.join(' | ');
+        }
+      }
+    }
+  } catch (e) {
+    // proceed to fallback
+  }
+
+  // 2. Fallback: DuckDuckGo Instant Answer API
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
 
     const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
     const res = await fetch(url, {
@@ -83,7 +125,7 @@ export async function searchOpenWeb(query: string): Promise<string | null> {
       }
     }
   } catch (e) {
-    console.warn('[realtimeData] Open web search lookup skipped/timed out:', e);
+    // non-blocking
   }
   return null;
 }
@@ -105,6 +147,16 @@ export async function getRealtimeFinancialContext(userQuery: string): Promise<st
 
   // 2. Comprehensive Platform Grounding Directory for Ghana
   const VERIFIED_FACTS: { trigger: string; fact: string; searchTerms: string }[] = [
+    {
+      trigger: 'icwealth',
+      fact: 'IC Wealth (wealth.ic.africa by IC Asset Managers / IC Securities): Offers 1) IC Liquidity Fund (SEC-regulated Money Market mutual fund investing in liquid Ghanaian assets), 2) Treasury Bills (91-day, 182-day, 364-day), 3) Ghana Stock Exchange (GSE) equities (MTN Ghana, etc. via *422*400#).',
+      searchTerms: 'IC Wealth Ghana IC Liquidity Fund wealth.ic.africa'
+    },
+    {
+      trigger: 'ic wealth',
+      fact: 'IC Wealth (wealth.ic.africa by IC Asset Managers / IC Securities): Offers 1) IC Liquidity Fund (SEC-regulated Money Market mutual fund investing in liquid Ghanaian assets), 2) Treasury Bills (91-day, 182-day, 364-day), 3) Ghana Stock Exchange (GSE) equities (MTN Ghana, etc. via *422*400#).',
+      searchTerms: 'IC Wealth Ghana IC Liquidity Fund wealth.ic.africa'
+    },
     {
       trigger: 'achieve',
       fact: 'Achieve (achieve.app) is an SEC Ghana licensed digital wealth & savings app (Petra Trust / Black Star). Products: 1) DigiSave (Money Market fund, daily compound interest ~16%-21% APR, instant MoMo/Telecel deposits & withdrawals from GH₵10-20), 2) BFree (fixed locked savings 30-360 days), 3) BGoal (custom target savings), 4) Group Goals (saving with coursemates/friends), 5) Auto-Debit savings. It is NOT an expense tracker!',
@@ -170,9 +222,13 @@ export async function getRealtimeFinancialContext(userQuery: string): Promise<st
     }
   }
 
-  // 3. Dynamic Open Web Search for ANY other app or topic (Zeepay, Hubtel, Chipper Cash, Cowrywise, CalBank, etc.)
-  if (!foundPredefined && (lower.includes('app') || lower.includes('invest') || lower.includes('rate') || lower.includes('bank') || lower.includes('fund') || lower.includes('loan'))) {
-    const dynamicQuery = `${userQuery.slice(0, 40)} Ghana finance`;
+  // 3. Dynamic Open Web Search for ANY query or topic (Just like ChatGPT's live search tool)
+  if (!foundPredefined && userQuery.trim().length > 3) {
+    const cleaned = userQuery
+      .replace(/^(tell me about|what is|how does|explain|can you explain|what about|tell me more about)\s+/i, '')
+      .replace(/[?!.]+$/, '')
+      .trim();
+    const dynamicQuery = `${cleaned} Ghana`;
     const dynamicSnippet = await searchOpenWeb(dynamicQuery);
     if (dynamicSnippet) {
       contextParts.push(`• Live Web Fact: ${dynamicSnippet}`);

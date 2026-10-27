@@ -26,11 +26,15 @@ export interface BudgetStatus {
 export interface BudgetParams {
   totalAllowance: number;
   tithes: boolean;
-  tithePercentage: number;
+  tithePercentage?: number;
+  titheAmount?: number;
   hasDebt: boolean;
   debtAmount?: number;
   emergencyPercentage?: number;
+  emergencyAmount?: number;
   investmentPercentage?: number;
+  investmentAmount?: number;
+  customDeductiblesTotal?: number;
 }
 
 interface BudgetState {
