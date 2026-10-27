@@ -303,6 +303,7 @@ export default function HomeScreen({ navigation }: any) {
             activeOpacity={0.85}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              lastProcessedClipRef.current = '';
               setShowMomoModal(true);
             }}
           >
@@ -440,7 +441,10 @@ export default function HomeScreen({ navigation }: any) {
 
       <MomoImportModal 
         visible={showMomoModal}
-        onClose={() => setShowMomoModal(false)}
+        onClose={() => {
+          setShowMomoModal(false);
+          loadData();
+        }}
         navigation={navigation}
       />
 

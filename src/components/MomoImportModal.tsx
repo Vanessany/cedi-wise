@@ -169,7 +169,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
   const { showToast } = useToast();
   const { user } = useUserStore();
   const { dailyBudget, todaySpent, monthRemaining, daysRemaining, addWindfallToLiving } = useBudgetStore();
-  const { logExpense } = useExpenseStore();
+  const { logExpense, confirmExpense } = useExpenseStore();
   const { logIncome } = useIncomeStore();
   const { addDebt } = useDebtStore();
 
@@ -313,7 +313,7 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
       const currentDailyRemaining = dailyBudget - todaySpent;
 
       // 4. Log to expense store (bypasses budget deduction if excludeFromBudget is true)
-      await logExpense(
+      const expRes = await logExpense(
         user.id,
         {
           amount: finalAmount,
@@ -327,6 +327,12 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
         monthRemaining,
         daysRemaining
       );
+
+      // CRITICAL: Since this MoMo/Bank transaction already happened in real life,
+      // if logExpense put it in pending state for a guilt check, confirm it immediately!
+      if (expRes?.shouldTriggerGuiltCheck) {
+        await confirmExpense(user.id);
+      }
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast(
@@ -386,21 +392,33 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
           break;
         }
 
-        // Option 2: Surprise Windfall (launch smart windfall split)
+        // Option 2: Surprise Windfall (Immediate 1-tap save into living budget & balance)
         case 'windfall': {
-          onClose();
-          navigate('ReceivedMoney', {
-            initialAmount: finalAmount,
-            initialPerson: sender,
-            initialPaymentMethod: paymentMethod,
-            initialNote: customIncomeNote,
+          await logIncome(user.id, {
+            amount: finalAmount,
+            source: `Surprise Windfall / Bonus (${methodTag})`,
+            sourcePerson: sender,
+            splits: {
+              living: finalAmount,
+              emergency: 0,
+              investment: 0,
+              debt: 0,
+              tithe: 0,
+              fun: 0,
+              business: 0,
+              savings_goal: 0,
+            },
+            discussedWithAi: false,
+            description: customIncomeNote || undefined,
           });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          showToast(`GH₵${finalAmount.toFixed(2)} windfall added to budget (${methodTag})! ⚡`, 'success');
+          onClose();
           break;
         }
 
         // Option 3: Friend Reimbursement (Friend paying back shared expense)
         case 'reimbursement': {
-          addWindfallToLiving(finalAmount);
           await logIncome(user.id, {
             amount: finalAmount,
             source: `Friend Reimbursement (${methodTag})`,
@@ -858,29 +876,6 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                         </View>
                       </View>
 
-                      {/* Expense Action Button */}
-                      <View style={styles.actionBlock}>
-                        <TouchableOpacity
-                          style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: isSaving ? 0.7 : 1 }]}
-                          onPress={handleSaveExpense}
-                          disabled={isSaving}
-                        >
-                          <Ionicons name="checkmark-circle" size={22} color="#FFF" />
-                          <Text style={styles.saveBtnText}>
-                            {isSaving ? 'Saving...' : `Log GH₵${parseFloat(amountStr || '0').toFixed(2)} (${paymentMethod === 'cash' ? 'Cash' : paymentMethod === 'bank' ? 'Bank' : 'MoMo'}) →`}
-                          </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={styles.resetBtn}
-                          onPress={() => {
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            resetState();
-                          }}
-                        >
-                          <Text style={[styles.resetBtnText, { color: colors.textSecondary }]}>Paste Different SMS</Text>
-                        </TouchableOpacity>
-                      </View>
                     </>
                   )}
 
@@ -963,43 +958,83 @@ export default function MomoImportModal({ visible, onClose, navigation }: Props)
                           />
                         </View>
                       )}
-
-                      {/* Income Action Button */}
-                      <View style={styles.actionBlock}>
-                        <TouchableOpacity
-                          style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: isSaving ? 0.7 : 1 }]}
-                          onPress={handleSaveIncome}
-                          disabled={isSaving}
-                        >
-                          <Ionicons name="checkmark-circle" size={22} color="#FFF" />
-                          <Text style={styles.saveBtnText}>
-                            {incomeType === 'windfall'
-                              ? 'Launch Smart Split ⚡'
-                              : incomeType === 'reimbursement'
-                              ? `Restore GH₵${parseFloat(amountStr || '0').toFixed(2)} to Budget 🔄`
-                              : incomeType === 'cash_in'
-                              ? `Record GH₵${parseFloat(amountStr || '0').toFixed(2)} Deposit 🏧`
-                              : incomeType === 'loan'
-                              ? `Add GH₵${parseFloat(amountStr || '0').toFixed(2)} to Debt Tracker 💳`
-                              : `Add GH₵${parseFloat(amountStr || '0').toFixed(2)} to Living Budget 🎁`}
-                          </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={styles.resetBtn}
-                          onPress={() => {
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            resetState();
-                          }}
-                        >
-                          <Text style={[styles.resetBtnText, { color: colors.textSecondary }]}>Paste Different SMS</Text>
-                        </TouchableOpacity>
-                      </View>
                     </View>
                   )}
                 </View>
               )}
             </ScrollView>
+
+            {/* ─── FIXED STICKY ACTION BAR AT BOTTOM (ALWAYS VISIBLE) ─── */}
+            {parsed?.success && (
+              <View style={[styles.stickyFooter, { borderTopColor: colors.border }]}>
+                {parsed.type === 'expense' ? (
+                  <TouchableOpacity
+                    style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: isSaving ? 0.7 : 1 }]}
+                    onPress={handleSaveExpense}
+                    disabled={isSaving}
+                  >
+                    <Ionicons name="checkmark-circle" size={22} color="#FFF" />
+                    <Text style={styles.saveBtnText}>
+                      {isSaving
+                        ? 'Saving...'
+                        : `Log GH₵${parseFloat(amountStr || '0').toFixed(2)} (${paymentMethod === 'cash' ? 'Cash' : paymentMethod === 'bank' ? 'Bank' : 'MoMo'}) →`}
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={{ gap: 8 }}>
+                    <TouchableOpacity
+                      style={[styles.saveBtn, { backgroundColor: '#2D8A4E', opacity: isSaving ? 0.7 : 1 }]}
+                      onPress={handleSaveIncome}
+                      disabled={isSaving}
+                    >
+                      <Ionicons name="checkmark-circle" size={22} color="#FFF" />
+                      <Text style={styles.saveBtnText}>
+                        {isSaving
+                          ? 'Saving...'
+                          : incomeType === 'windfall'
+                          ? `Log GH₵${parseFloat(amountStr || '0').toFixed(2)} as Windfall ⚡`
+                          : incomeType === 'reimbursement'
+                          ? `Restore GH₵${parseFloat(amountStr || '0').toFixed(2)} to Budget 🔄`
+                          : incomeType === 'cash_in'
+                          ? `Record GH₵${parseFloat(amountStr || '0').toFixed(2)} Deposit 🏧`
+                          : incomeType === 'loan'
+                          ? `Add GH₵${parseFloat(amountStr || '0').toFixed(2)} to Debt Tracker 💳`
+                          : `Add GH₵${parseFloat(amountStr || '0').toFixed(2)} to Living Budget 🎁`}
+                      </Text>
+                    </TouchableOpacity>
+
+                    {incomeType === 'windfall' && (
+                      <TouchableOpacity
+                        style={styles.splitSubBtn}
+                        onPress={() => {
+                          onClose();
+                          navigate('ReceivedMoney', {
+                            initialAmount: parseFloat(amountStr || '0'),
+                            initialPerson: vendorName.trim() || 'MoMo Sender',
+                            initialPaymentMethod: paymentMethod,
+                            initialNote: customIncomeNote,
+                          });
+                        }}
+                      >
+                        <Text style={[styles.splitSubBtnText, { color: colors.primary }]}>
+                          📊 Or divide across Emergency, Savings & Fun (Split Wizard)
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  style={styles.resetBtn}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    resetState();
+                  }}
+                >
+                  <Text style={[styles.resetBtnText, { color: colors.textSecondary }]}>Paste Different SMS</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </KeyboardAvoidingView>
         </View>
       </TouchableWithoutFeedback>
@@ -1298,6 +1333,20 @@ const styles = StyleSheet.create({
   actionBlock: {
     gap: 10,
     marginTop: 4,
+  },
+  stickyFooter: {
+    paddingTop: 12,
+    borderTopWidth: 1,
+    marginTop: 4,
+  },
+  splitSubBtn: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  splitSubBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   saveBtn: {
     flexDirection: 'row',

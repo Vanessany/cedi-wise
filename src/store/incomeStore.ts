@@ -93,7 +93,7 @@ export const useIncomeStore = create<IncomeState>((set, get) => ({
       // Treating 'fun' as immediate spending or adding to living? 
       // User says: to_living → budgetStoreRecalculate. fun → spending.
       // Usually windfall 'fun' is for immediate reward, but let's add it to living for simplified daily budget boost
-      useBudgetStore.getState().addWindfallToLiving(splits.living + splits.fun);
+      await useBudgetStore.getState().addWindfallToLiving(splits.living + splits.fun, userId);
     }
 
     // 2. Emergency Fund

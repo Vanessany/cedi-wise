@@ -13,6 +13,7 @@ import {
   recalculateDailyBudget
 } from '../utils/budgetCalculator';
 import { useGamificationStore } from './gamificationStore';
+import { useUserStore } from './userStore';
 
 export interface BudgetStatus {
   remaining: number;
@@ -49,7 +50,7 @@ interface BudgetState {
   initializeBudget: (userId: string) => Promise<void>;
   refreshBudget: () => Promise<void>;
   addExpenseToBudget: (amount: number) => void;
-  addWindfallToLiving: (amount: number) => void;
+  addWindfallToLiving: (amount: number, userId?: string) => Promise<void>;
   createNewMonthBudget: (userId: string, params: BudgetParams) => Promise<void>;
   getWeekBudget: (weekNumber: number) => WeeklyEnvelope | null;
   getSpendingByCategory: () => Promise<any[]>;
@@ -194,34 +195,92 @@ export const useBudgetStore = create<BudgetState>((set, get) => ({
     });
   },
 
-  addWindfallToLiving: (amount: number) => {
+  addWindfallToLiving: async (amount: number, userId?: string) => {
     const state = get();
-    if (!state.monthlyBudget) return;
-    
-    // Living money increases, meaning the daily budget recalculates up
-    const newLivingMoney = Number(state.monthlyBudget.living_money) + amount;
-    
+    let currentBudget = state.monthlyBudget;
+    const uid = userId || currentBudget?.user_id || useUserStore.getState().user?.id;
+
+    if (!currentBudget && uid) {
+      try {
+        const now = new Date();
+        const monthKey = getMonthKey(now);
+        const { data } = await supabase
+          .from('monthly_budgets')
+          .select('*')
+          .eq('user_id', uid)
+          .eq('month', monthKey)
+          .single();
+        if (data) currentBudget = data as MonthlyBudget;
+      } catch {}
+    }
+
+    if (!currentBudget) return;
+
+    // Living money and total allowance increase, meaning daily budget recalculates up
+    const newLivingMoney = Number(currentBudget.living_money || 0) + amount;
+    const newTotalAllowance = Number(currentBudget.total_allowance || 0) + amount;
+
+    const daysRemaining = state.daysRemaining || getDaysRemainingInMonth(new Date());
     const { dailyBudget } = recalculateDailyBudget({
       livingMoney: newLivingMoney,
-      totalSpent: state.monthSpent,
-      daysRemaining: state.daysRemaining,
+      totalSpent: state.monthSpent || 0,
+      daysRemaining: daysRemaining > 0 ? daysRemaining : 1,
     });
-    
-    const newStatus = getBudgetStatus(dailyBudget, state.todaySpent);
+
+    const newStatus = getBudgetStatus(dailyBudget, state.todaySpent || 0);
+
+    const updatedMonthlyBudget: MonthlyBudget = {
+      ...currentBudget,
+      living_money: newLivingMoney,
+      total_allowance: newTotalAllowance,
+      daily_budget: dailyBudget,
+    };
 
     set({
       dailyBudget,
-      monthRemaining: state.monthRemaining + amount,
+      monthRemaining: (state.monthRemaining || 0) + amount,
       budgetStatus: newStatus,
-      monthlyBudget: {
-        ...state.monthlyBudget,
-        living_money: newLivingMoney
-      }
+      monthlyBudget: updatedMonthlyBudget,
     });
 
+    // 1. Permanently update Supabase so it NEVER reverts on reload or refresh
+    try {
+      if (currentBudget.id) {
+        await supabase
+          .from('monthly_budgets')
+          .update({
+            living_money: newLivingMoney,
+            total_allowance: newTotalAllowance,
+            daily_budget: dailyBudget,
+          })
+          .eq('id', currentBudget.id);
+      }
+    } catch (e) {
+      console.warn('[budgetStore] Failed to update monthly_budgets in Supabase:', e);
+    }
+
+    // 2. Persist to AsyncStorage cache for instant next startup
+    try {
+      if (uid) {
+        const cachePayload = {
+          monthlyBudget: updatedMonthlyBudget,
+          dailyBudget,
+          todaySpent: state.todaySpent || 0,
+          weekSpent: state.weekSpent || 0,
+          monthSpent: state.monthSpent || 0,
+          monthRemaining: (state.monthRemaining || 0) + amount,
+          daysRemaining: daysRemaining,
+          currentWeek: state.currentWeek || 1,
+          budgetStatus: newStatus,
+          survivalMode: state.survivalMode,
+        };
+        await AsyncStorage.setItem(`@cediwise_budget_${uid}`, JSON.stringify(cachePayload));
+      }
+    } catch (e) {}
+
     // Award XP
-    if (state.monthlyBudget.user_id) {
-      useGamificationStore.getState().awardXP(state.monthlyBudget.user_id, 15, 'Windfall added to budget! 🍀');
+    if (uid) {
+      useGamificationStore.getState().awardXP(uid, 15, 'Income added to budget! 🍀');
     }
   },
 

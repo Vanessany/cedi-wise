@@ -66,20 +66,20 @@ export const CATEGORY_MAP: Record<string, string> = {
 // Failed transactions check (Safety first — don't log failed payments!)
 const FAILED_REGEX = /has failed|failed to send/i;
 
-// Amount pattern: handles "GHS 50.00", "GHS50", "GHS 1,250.50"
-const AMOUNT_REGEX = /GHS\s*(\d[\d,]*(?:\.\d{1,2})?)/i;
+// Amount pattern: handles "GHS 50.00", "GHS50", "GHS365.86", "GH₵ 500", "GHS 1,250.50"
+const AMOUNT_REGEX = /(?:GHS|GH₵|GHC|CEDIS?)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*(?:\.\d{1,2})?)\s*(?:GHS|GH₵|GHC|CEDIS?)/i;
 
-// Fee pattern: "Fee was GHS 0.50", "Fee charged: GHS0.50", "TRANSACTION FEE: 0.50"
-const FEE_REGEX = /(?:Fee was\s+GHS\s*|Fee charged\s*:\s*GHS\s*|TRANSACTION FEE\s*:\s*)(\d[\d,]*(?:\.\d{1,2})?)/i;
+// Fee pattern: "Fee was GHS 0.50", "Fee charged: GHS0.50", "TRANSACTION FEE: 0.50", "TRANSACTION FEE: 0.00"
+const FEE_REGEX = /(?:Fee was\s*(?:GHS|GH₵|GHC)?\s*|Fee charged\s*:\s*(?:GHS|GH₵|GHC)?\s*|TRANSACTION FEE\s*:\s*(?:GHS|GH₵|GHC)?\s*)(\d[\d,]*(?:\.\d{1,2})?)/i;
 
-// Balance pattern: handles MoMo & Bank ("Current Balance: GHS 120.00", "Available Balance: GHS 450.00", "Bal: GHS 80.00")
-const BALANCE_REGEX = /(?:Your new balance|Current Balance|Available Balance|Avail Bal|Balance|Bal)\s*:?\s*GHS\s*(\d[\d,]*(?:\.\d{1,2})?)/i;
+// Balance pattern: handles MoMo & Bank ("Current Balance: GHS 120.00", "..Current Balance: GHS 398.01", "Available Balance: GHS 450.00", "Bal: GHS 80.00")
+const BALANCE_REGEX = /(?:Your new balance|Current Balance|Available Balance|Avail Bal|Balance|Bal)\s*:?\s*(?:GHS|GH₵|GHC)?\s*(\d[\d,]*(?:\.\d{1,2})?)/i;
 
 // Reversed balance pattern: "4652.89 GHS"
-const BALANCE_REVERSED_REGEX = /(?:Your new balance|Current Balance)\s*:?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*GHS/i;
+const BALANCE_REVERSED_REGEX = /(?:Your new balance|Current Balance)\s*:?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:GHS|GH₵|GHC)/i;
 
-// Transaction ID pattern: "Transaction ID: 12345678" or "Financial Transaction Id: 12345678"
-const TX_ID_REGEX = /(?:Financial Transaction Id|Transaction ID)\s*:\s*(\d+)/i;
+// Transaction ID pattern: "Transaction ID: 12345678", "Transaction Id: 92422616170", "Financial Transaction Id: 12345678"
+const TX_ID_REGEX = /(?:Financial Transaction Id|Transaction ID|Transaction Id)\s*:\s*(\d+)/i;
 
 // Reference pattern: "Reference: Lunch."
 const REFERENCE_REGEX = /Reference\s*:\s*([^.\n]+)/i;
@@ -98,7 +98,10 @@ function cleanVendor(vendor: string): string {
   return vendor
     .replace(/\s+(?:has been\s+)?completed\.?$/i, '')
     .replace(/\s+successful(?:ly)?\.?$/i, '')
-    .replace(/\s*Current Balance.*$/i, '')
+    .replace(/\s*\.{1,3}\s*Current Balance.*$/i, '')
+    .replace(/\s*Fee charged.*$/i, '')
+    .replace(/\s*Download the MoMo.*$/i, '')
+    .replace(/\s*Transaction I[dD].*$/i, '')
     .replace(/\.+$/, '')
     .trim();
 }
@@ -224,22 +227,22 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
   let vendor = '';
   let amount = 0;
 
-  // Shape 1: Payment: "Payment for GHS 45.00 to KFC", "Payment of GHS 50 to Papa's", "Payment made for GHS 20 to ..."
-  const matchPayment = trimmed.match(/(?:Payment for|Payment of|Payment made for|Your payment of|You have Paid)\s+GHS\s*([\d,.]+)\s+to\s+(.+?)(?:\s*\.+\s*Current Balance|\s+has been|\s+on your|\.|$)/i);
+  // Shape 1: Payment: "Payment for GHS 45.00 to KFC", "Payment of GHS 50 to Papa's", "Payment for GHS365.86 to MoolrePay", "Payment for GHS25.50 to Bills.INV"
+  const matchPayment = trimmed.match(/(?:Payment for|Payment of|Payment made for|Your payment of|You have Paid)\s*(?:GHS|GH₵|GHC)?\s*([\d,.]+)\s+to\s+(.+?)(?:\s*\.{1,3}\s*Current Balance|\s+Current Balance|\s+has been|\s+on your|\s+Fee charged|\s+Download the MoMo App|\s+Transaction I[dD]|\.\s*$|\.\s+[A-Z]|$)/i);
   // Shape 2: Transfer: "You have transferred GHS 20.00 to Kwame", "Transfer of GHS 50 to Kwame"
-  const matchTransfer = trimmed.match(/(?:You have transferred|Transfer of)\s+GHS\s*([\d,.]+)\s+to\s+(.+?)(?:\s+from your|\s+has been|\.|$)/i);
+  const matchTransfer = trimmed.match(/(?:You have transferred|Transfer of)\s*(?:GHS|GH₵|GHC)?\s*([\d,.]+)\s+to\s+(.+?)(?:\s+from your|\s+has been|\s*\.{1,3}\s*Current Balance|\.\s*$|\.\s+[A-Z]|$)/i);
   // Shape 3: Cash Out: "Cash Out made for GHS 100.00 to Agent", "Cash out of GHS 50 to ..."
-  const matchCashOut = trimmed.match(/Cash Out (?:made for|of)\s+GHS\s*([\d,.]+)\s+to\s+([^.]+)/i);
+  const matchCashOut = trimmed.match(/Cash Out (?:made for|of)\s*(?:GHS|GH₵|GHC)?\s*([\d,.]+)\s+to\s+([^.]+)/i);
   // Shape 4: Bill / Airtime: "Your payment of GHS 10.00 to MTN Airtime"
-  const matchBillAirtime = trimmed.match(/Your payment of\s+GHS\s*([\d,.]+)\s+to\s+(.+?)\s+has been completed/i);
-  // Shape 5: Received: "Payment received for GHS 150.00 from Mummy", "Received GHS 200 from ..."
-  const matchReceived = trimmed.match(/(?:Payment received for|Transfer received for|Received)\s+GHS\s*([\d,.]+)\s+from\s+(.+?)(?:\s+Current Balance|\.|$)/i);
+  const matchBillAirtime = trimmed.match(/Your payment of\s*(?:GHS|GH₵|GHC)?\s*([\d,.]+)\s+to\s+(.+?)\s+has been completed/i);
+  // Shape 5: Received: "Payment received for GHS 150.00 from Mummy", "Payment received for GHS 510.00 from JULIANA..."
+  const matchReceived = trimmed.match(/(?:Payment received for|Transfer received for|Received)\s*(?:GHS|GH₵|GHC)?\s*([\d,.]+)\s+from\s+(.+?)(?:\s*\.{0,3}\s*Current Balance|\s+Current Balance|\.\s*$|\.\s+[A-Z]|$)/i);
   // Shape 6: Cash In: "Cash In received for GHS 200.00 from Agent"
-  const matchCashIn = trimmed.match(/Cash In (?:received for)?\s+GHS\s*([\d,.]+)\s+from\s+(.+?)(?:\s*\.+\s*Current Balance|\.|$)/i);
+  const matchCashIn = trimmed.match(/Cash In (?:received for)?\s*(?:GHS|GH₵|GHC)?\s*([\d,.]+)\s+from\s+(.+?)(?:\s*\.{1,3}\s*Current Balance|\.\s*$|\.\s+[A-Z]|$)/i);
   // Shape 7: Loan Repayment: "Repayment of 0.24 GHS initiated by XTRACASH"
-  const matchLoanRepay = trimmed.match(/Repayment of\s+([\d,.]+)\s*GHS\s+initiated by\s+(.+?)\s+for/i);
+  const matchLoanRepay = trimmed.match(/Repayment of\s+([\d,.]+)\s*(?:GHS|GH₵|GHC)\s+initiated by\s+(.+?)\s+for/i);
   // Shape 8: Reversed received: "You have received 700.00 GHS from XTRACASH"
-  const matchReceivedReversed = trimmed.match(/You have received\s+([\d,.]+)\s*GHS\s+from\s+(.+?)(?:\s*\.|\s+on your|\.|$)/i);
+  const matchReceivedReversed = trimmed.match(/You have received\s+([\d,.]+)\s*(?:GHS|GH₵|GHC)\s+from\s+(.+?)(?:\s*\.|\s+on your|\.|$)/i);
   // Shape 9: Bank Debit: "Debit Alert: GHS 50.00" / "Dr: GHS 50.00" / "debited with GHS 50.00"
   const matchBankDebit = trimmed.match(/(?:Debit Alert|Debit:|debited with|debit of|dr:)\s*(?:GHS\s*|GH₵\s*)?([\d,.]+)/i);
   // Shape 10: Bank Credit: "Credit Alert: GHS 200.00" / "Cr: GHS 200.00" / "credited with GHS 200.00"
@@ -291,7 +294,8 @@ export function parseMomoSms(body: string): ParsedMomoTransaction {
     // Robust Fallback: general regex scan for any GHS amount
     const genericAmountMatch = trimmed.match(AMOUNT_REGEX);
     if (genericAmountMatch) {
-      amount = cleanAmount(genericAmountMatch[1]);
+      const captured = genericAmountMatch[1] || genericAmountMatch[2];
+      amount = cleanAmount(captured);
       type = /received|cash in|from|credit/i.test(trimmed) ? 'income' : 'expense';
       
       const toMatch = trimmed.match(/\bto\s+([A-Za-z0-9\s&'.-]+?)(?:\s*\.|\s+has been|\s+Current Balance|\s+Fee charged|\.|$)/i);
